@@ -238,7 +238,7 @@ def test_category_groups(qtbot, doc, tmp_settings):
     only_sub = doc.add_task("only sub", [c1])
     sec = _section(qtbot, doc, tmp_settings, cat)
     assert sec.visible_task_ids() == [d, s, only_sub]  # s listed once, as a direct link
-    assert sec.header.text() == "Tasks (3 open)"
+    assert sec.header.text() == "Tasks (0/3)"
     headers = [sec.list.topLevelItem(i).text(1) for i in range(sec.list.topLevelItemCount())
                if sec.list.topLevelItem(i).data(0, 256) is None]
     assert headers == ["1.1 c1"]
@@ -377,11 +377,11 @@ def test_grid_tasks_column(qtbot, doc):
     c = doc.add_bone(cat, "c")
     m = doc.model
     assert m.headerData(Col.TASKS, Qt_Horizontal()) == "Tasks"
-    assert m.data(m.index_for(c, Col.TASKS)) == ""
+    assert m.data(m.index_for(c, Col.TASKS)) == "—"
     doc.add_task("x", [c], critical=True)
     doc.add_task("y", [c])
-    assert m.data(m.index_for(c, Col.TASKS)) == "2 ⚑"
-    assert m.data(m.index_for(cat, Col.TASKS)) == "2 ⚑"  # category rolls up
+    assert m.data(m.index_for(c, Col.TASKS)) == "0/2 ⚑"
+    assert m.data(m.index_for(cat, Col.TASKS)) == "0/2 ⚑"  # category rolls up
     from PySide6.QtCore import Qt
 
     assert "x" in m.data(m.index_for(c, Col.TASKS), Qt.ItemDataRole.ToolTipRole)

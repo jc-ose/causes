@@ -7,10 +7,23 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import date
+from typing import NamedTuple
 
 from .model import BoneTree, StatusRole, Task, TaskState
 
 States = Mapping[int, TaskState]
+
+
+class TaskCounts(NamedTuple):
+    """How many of a bone's tasks are closed. `critical`: an open one is critical."""
+
+    closed: int
+    total: int
+    critical: bool
+
+    @property
+    def text(self) -> str:
+        return f"{self.closed}/{self.total}" if self.total else "—"
 
 
 def _ordered(states: States) -> list[TaskState]:
@@ -59,12 +72,13 @@ def task_sort_key(task: Task, states: States) -> tuple:
 
 
 def task_groups(tree: BoneTree, links: Mapping[int, set[int]],
-                bone_id: int) -> list[tuple[int, list[int]]]:
+                bone_id: int, rollup: bool = False) -> list[tuple[int, list[int]]]:
     """The tasks shown for a bone, grouped (spec §4.5).
 
     The first group is the bone's direct links. A category also gets one group per
     child cause, holding tasks linked anywhere in that cause's subtree that aren't
-    already listed. Empty groups are dropped; ids within a group are ascending.
+    already listed; with `rollup`, a parent cause does the same for its sub-causes.
+    Empty groups are dropped; ids within a group are ascending.
     """
     seen: set[int] = set()
     groups: list[tuple[int, list[int]]] = []
@@ -77,7 +91,7 @@ def task_groups(tree: BoneTree, links: Mapping[int, set[int]],
 
     add(bone_id, links.get(bone_id, set()))
     bone = tree.bones.get(bone_id)
-    if bone is not None and bone.is_category:
+    if bone is not None and (bone.is_category or rollup):
         for cause in tree.kids(bone_id):
             ids: set[int] = set(links.get(cause, set()))
             for sub in tree.walk(cause):
@@ -86,8 +100,9 @@ def task_groups(tree: BoneTree, links: Mapping[int, set[int]],
     return groups
 
 
-def rolled_task_ids(tree: BoneTree, links: Mapping[int, set[int]], bone_id: int) -> list[int]:
-    return [t for _, ids in task_groups(tree, links, bone_id) for t in ids]
+def rolled_task_ids(tree: BoneTree, links: Mapping[int, set[int]], bone_id: int,
+                    rollup: bool = False) -> list[int]:
+    return [t for _, ids in task_groups(tree, links, bone_id, rollup) for t in ids]
 
 
 def distinct_assignees(tasks: Iterable[Task]) -> list[str]:

@@ -5,6 +5,7 @@ Run with:  uv run main.py [path/to/project.fishy]
 
 from __future__ import annotations
 
+import sqlite3
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -54,7 +55,9 @@ from fishy.views.settings_dialog import (
     display_name,
     new_project_style,
     new_project_template,
+    task_rollup_enabled,
 )
+from fishy.views.wheel_guard import no_wheel
 
 FILE_FILTER = f"fishy project (*{PROJECT_SUFFIX})"
 
@@ -95,6 +98,7 @@ class MainWindow(QMainWindow):
 
         # ----- signals between panes ------------------------------------- #
         self.scene.boneSelected.connect(self._select_from_diagram)
+        self.scene.selectionCleared.connect(self._diagram_selection_cleared)
         self.scene.boneActivated.connect(self._activate_from_diagram)
         self.scene.boneContextMenu.connect(self._bone_menu)
         self.tree.customContextMenuRequested.connect(self._tree_menu)
@@ -270,7 +274,7 @@ class MainWindow(QMainWindow):
         bar2.addWidget(self.problem_edit)
         bar2.addSeparator()
         bar2.addWidget(QLabel(" Style: "))
-        self.style_box = QComboBox()
+        self.style_box = no_wheel(QComboBox())
         self.style_box.addItems(list(PRESETS))
         self.style_box.currentTextChanged.connect(self._style_changed)
         bar2.addWidget(self.style_box)
@@ -283,7 +287,7 @@ class MainWindow(QMainWindow):
         self.legend_act = self._act("Legend", self._legend_toggled, checkable=True,
                                     tip="Show the legend on the diagram and in exports")
         bar2.addAction(self.legend_act)
-        self.legend_pos = QComboBox()
+        self.legend_pos = no_wheel(QComboBox())
         for key, label in (("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
                            ("right", "Right side")):
             self.legend_pos.addItem(label, key)
@@ -292,7 +296,8 @@ class MainWindow(QMainWindow):
         bar2.addWidget(self.legend_pos)
         bar2.addSeparator()
         self.choices_act = self._act("Definitions", self.edit_choices,
-                                     tip="Edit level and status names, task states, colors and order")
+                                     tip="Edit level and status names, task states, colors "
+                                         "and order")
         bar2.addAction(self.choices_act)
         self.timeline_act = self._act("Timeline", self.show_timeline, "Ctrl+T",
                                       tip="Every evidence entry in the project, by date")
@@ -305,7 +310,7 @@ class MainWindow(QMainWindow):
         bar2.addAction(self._act("Zoom to selection", self.view.zoom_to_selection, "Ctrl+E"))
         bar2.addSeparator()
         bar2.addWidget(QLabel(" Theme: "))
-        self.theme_box = QComboBox()
+        self.theme_box = no_wheel(QComboBox())
         for key, label in (("system", "System"), ("light", "Light"), ("dark", "Dark")):
             self.theme_box.addItem(label, key)
         self.theme_box.setToolTip("Follow the Windows light/dark setting, or choose one. "
@@ -369,6 +374,7 @@ class MainWindow(QMainWindow):
             from fishy.views.tasks import close_task_editors
 
             close_task_editors(self.doc)  # they save typed text, so before the file closes
+            self.details._flush()
             self.details.set_document(None)
             self.doc.close()
             self.doc.deleteLater()
@@ -406,6 +412,7 @@ class MainWindow(QMainWindow):
             return
 
         doc.setParent(self)
+        doc.set_task_rollup(task_rollup_enabled(self.settings))
         self.setWindowTitle(f"fishy — {doc.project.name} — {doc.path}")
         self.tree.attach(doc)
         doc.model.confirm_kind_change = self._confirm_kind_change
@@ -571,16 +578,37 @@ class MainWindow(QMainWindow):
         if dlg.exec() and self.doc is not None:
             self.doc.repo.set_user(display_name(self.settings))
             self._show_user()
+            self.doc.set_task_rollup(task_rollup_enabled(self.settings))
 
     def _show_user(self) -> None:
         user = self.doc.repo.users()[self.doc.repo.user_id].display_name
         self.user_label.setText(f"  User: {user} ")
 
     def save_copy(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Save a copy", "", FILE_FILTER)
-        if path and self.doc:
+        from fishy.export.naming import dated_filename
+
+        if not self.doc:
+            return
+        self.details._flush()  # include text still being typed
+        name = dated_filename(self.doc.project.name, PROJECT_SUFFIX)
+        first = suggested = Path(self.doc.path).parent / name
+        n = 2
+        while suggested.exists():  # a second copy today, or this project is itself a copy
+            suggested = first.with_name(f"{first.stem} ({n}){PROJECT_SUFFIX}")
+            n += 1
+        path, _ = QFileDialog.getSaveFileName(self, "Save a copy", str(suggested), FILE_FILTER)
+        if not path:
+            return
+        try:
+            if Path(path).exists() and Path(path).samefile(self.doc.path):
+                QMessageBox.warning(self, "Save a copy", "That's the project you have open. "
+                                    "Choose a different name for the copy.")
+                return
             self.doc.repo.save_copy(path)
-            self.statusBar().showMessage(f"Copy saved to {path}", 5000)
+        except (OSError, sqlite3.Error) as exc:
+            QMessageBox.warning(self, "Save a copy", f"Couldn't write {path}:\n{exc}")
+            return
+        self.statusBar().showMessage(f"Copy saved to {path}", 5000)
 
     # ===================================================================== #
     # Export (FR-8)
@@ -615,11 +643,12 @@ class MainWindow(QMainWindow):
         QApplication.clipboard().setImage(image)
         self.statusBar().showMessage("Diagram copied to the clipboard", 4000)
 
-    def _data_path(self, title: str, suffix: str, file_filter: str) -> str | None:
-        from fishy.views.export_dialog import safe_filename
+    def _data_path(self, title: str, suffix: str, file_filter: str,
+                   label: str = "") -> str | None:
+        from fishy.export.naming import dated_filename
 
         folder = self.settings.value("export/folder", "") or str(Path(self.doc.path).parent)
-        suggested = str(Path(folder) / f"{safe_filename(self.doc.project.name)}{suffix}")
+        suggested = str(Path(folder) / dated_filename(self.doc.project.name, suffix, label))
         path, _ = QFileDialog.getSaveFileName(self, title, suggested, file_filter)
         if not path:
             return None
@@ -764,7 +793,7 @@ class MainWindow(QMainWindow):
         from fishy.export import write_tasks_csv
 
         if self.doc and (path := self._data_path("Export tasks as CSV", ".csv",
-                                                 "CSV (*.csv)")):
+                                                 "CSV (*.csv)", "tasks")):
             self.details._flush()
             try:
                 write_tasks_csv(self.doc, path)
@@ -819,6 +848,17 @@ class MainWindow(QMainWindow):
                 | QItemSelectionModel.SelectionFlag.Rows)
             self.tree.scrollTo(idx)
         self.details.show_bone(bone_id)
+
+    def clear_selection(self) -> None:
+        """Select no bone, in the grid, the diagram and the details panel."""
+        # Save typed text first: saving redraws the diagram, which reselects its bone.
+        self.details._flush()
+        self.tree.setCurrentIndex(QModelIndex())
+        self.tree.clearSelection()
+
+    def _diagram_selection_cleared(self) -> None:
+        if self.filter_result is not None:
+            self.clear_selection()
 
     def _select_from_diagram(self, bone_id: int | None) -> None:
         if bone_id is not None:
@@ -986,6 +1026,8 @@ class MainWindow(QMainWindow):
 
     def _filter_changed(self, f: BoneFilter) -> None:
         self.bone_filter = f
+        if f.active:
+            self.clear_selection()  # else the current bone would stay lit as a match
         self._reapply_filter()
         if self.filter_result is not None:
             shown = len(self.filter_result.matches)
@@ -1011,6 +1053,8 @@ class MainWindow(QMainWindow):
             result = FilterResult(result.matches | {current}, frozenset(context), result.total)
         self.filter_result = result
         self.scene.set_filter(result)
+        if current is not None and self.scene.selected_bone() != current:
+            self.scene.select_bone(current)  # it was faded, so it couldn't be selected yet
         self.tree.apply_filter(result)
         self._update_filter_widgets()
 

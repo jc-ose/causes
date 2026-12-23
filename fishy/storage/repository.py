@@ -502,13 +502,30 @@ class Repository:
             raise RuleError("Causes must have a level and a status.")
         return self._update_logged("bone", bone_id, fields)
 
-    def move_bone(self, bone_id: int, new_parent: int | None, new_index: int) -> dict[str, Any]:
+    def _unpin_if_childless(self, parent_id: int | None) -> int | None:
+        """Clear a pin that has nothing left to override; the bone keeps its own level.
+
+        Returns the unpinned bone's id, so undo can pin it again.
+        """
+        if (parent_id is None or self.child_count(parent_id)
+                or not self.bone(parent_id).level_pinned):
+            return None
+        self._update_logged("bone", parent_id, {"level_pinned": 0})
+        return parent_id
+
+    def _repin(self, bone_id: int | None) -> None:
+        if bone_id is not None:
+            self._update_logged("bone", bone_id, {"level_pinned": 1})
+
+    def move_bone(self, bone_id: int, new_parent: int | None, new_index: int,
+                  unpin_parent: bool = True) -> dict[str, Any]:
         """Move (reparent and/or reorder) a bone.
 
         Moving a cause to the top level converts it to a category; moving a
         category under another bone converts it to a cause (FR-1a.2). Returns
         the previous placement and kind-specific fields, for undo via
-        `restore_placement`.
+        `restore_placement`. A pinned parent left without children is unpinned
+        (FR-3.7) unless `unpin_parent` is False.
         """
         with self.tx():
             bone = self.bone(bone_id)
@@ -538,15 +555,18 @@ class Repository:
                               status_id=self.default_status_id())
             self._update("bone", bone_id, fields)
             self._history("move", "bone", bone_id, before, fields)
+            before["unpinned_parent"] = (self._unpin_if_childless(bone.parent_id)
+                                         if unpin_parent else None)
         return before
 
     def restore_placement(self, bone_id: int, before: dict[str, Any]) -> None:
         """Undo `move_bone`, including any category/cause conversion."""
         with self.tx():
-            self.move_bone(bone_id, before["parent_id"], before["index"])
+            self.move_bone(bone_id, before["parent_id"], before["index"], unpin_parent=False)
             self._update("bone", bone_id, dict(level_id=before["level_id"],
                                                 status_id=before["status_id"],
                                                 level_pinned=int(before["level_pinned"])))
+            self._repin(before.get("unpinned_parent"))
 
     def descendant_ids(self, bone_id: int) -> list[int]:
         rows = self.conn.execute(
@@ -555,10 +575,11 @@ class Repository:
             "SELECT id FROM sub", (bone_id,)).fetchall()
         return [r[0] for r in rows]
 
-    def delete_bone(self, bone_id: int) -> Snapshot:
+    def delete_bone(self, bone_id: int, unpin_parent: bool = True) -> Snapshot:
         """Delete a bone with its subtree, log entries and attachments.
 
-        Returns a snapshot that `restore_subtree` puts back exactly.
+        Returns a snapshot that `restore_subtree` puts back exactly. A pinned parent
+        left without children is unpinned unless `unpin_parent` is False.
         """
         with self.tx():
             snap = self.snapshot_subtree(bone_id)
@@ -568,6 +589,8 @@ class Repository:
             self._history("delete", "bone", bone_id, root,
                           {"descendants": len(snap["bones"]) - 1,
                            "log_entries": len(snap["log_entries"])})
+            snap["unpinned_parent"] = (self._unpin_if_childless(root["parent_id"])
+                                       if unpin_parent else None)
         return snap
 
     def snapshot_subtree(self, bone_id: int) -> Snapshot:
@@ -612,6 +635,7 @@ class Repository:
                                      (row["task_id"],)).fetchone():
                     self._insert_row("task_bone", row)
             self._history("restore", "bone", root["id"], None, {"bones": len(snap["bones"])})
+            self._repin(snap.get("unpinned_parent"))
 
     def _open_gap(self, parent_id: int | None, index: int, exclude: int | None = None) -> None:
         self.conn.execute(

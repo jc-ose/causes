@@ -9,3 +9,4 @@ user-testing/
 
 # Virtual environments
 .venv
+*.fishy

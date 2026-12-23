@@ -58,6 +58,7 @@ from fishy.views.tasks import (
     state_menu,
     task_info_fn,
 )
+from fishy.views.wheel_guard import no_wheel
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
@@ -539,7 +540,7 @@ class EvidenceLog(QWidget):
         self.heading.setStyleSheet("font-weight: 600;")
         head.addWidget(self.heading)
         head.addStretch(1)
-        self.order = QComboBox()
+        self.order = no_wheel(QComboBox())
         self.order.addItem("Manual order", "manual")
         self.order.addItem("By date", "date")
         self.order.setToolTip("Show entries in your own order, or oldest first by date")

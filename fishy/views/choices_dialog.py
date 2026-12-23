@@ -36,6 +36,7 @@ from fishy.document import ProjectDocument
 from fishy.domain import StatusRole
 from fishy.views.bone_tree_view import swatch
 from fishy.views.details_panel import DESCRIPTION_IDLE_MS, _FocusOutPlainTextEdit
+from fishy.views.wheel_guard import no_wheel
 
 LEVEL_TEMPLATE_KEY = "templates/levels"
 
@@ -128,7 +129,7 @@ class _ChoiceTab(QWidget):
             self.eliminated.toggled.connect(self._eliminated_toggled)
             form.addRow("", self.eliminated)
         else:
-            self.role = QComboBox()
+            self.role = no_wheel(QComboBox())
             for role, label in ROLE_LABELS.items():
                 self.role.addItem(label, role)
             self.role.setToolTip("What this means for progress summaries" if not
@@ -150,6 +151,7 @@ class _ChoiceTab(QWidget):
         self.del_btn.clicked.connect(self._delete)
         self.up_btn.clicked.connect(lambda: self._move(-1))
         self.down_btn.clicked.connect(lambda: self._move(+1))
+        self._shown_id: int | None = None  # the choice whose fields are on screen
         doc.choicesChanged.connect(self.reload)
         self.reload()
 
@@ -198,8 +200,12 @@ class _ChoiceTab(QWidget):
         row = self.list.currentRow()
         self.up_btn.setEnabled(row > 0)
         self.down_btn.setEnabled(row < self.list.count() - 1)
+        switched = ch.id != self._shown_id
         self._shown_id = ch.id
-        self.name.setText(ch.name)
+        # Every save reloads this form. Leave text being typed alone: rewriting it would
+        # drop the edit or send the cursor back to the start.
+        if switched or not self.name.isModified():
+            self.name.setText(ch.name)
         self.color_btn.setText(ch.color)
         self.color_btn.setIcon(swatch(ch.color, 14))
         self.default_box.blockSignals(True)
@@ -208,7 +214,9 @@ class _ChoiceTab(QWidget):
         self.default_box.blockSignals(False)
         if self.is_level:
             self.definition.blockSignals(True)
-            self.definition.setPlainText(ch.definition)
+            # When switching, always reset: it also clears the box's own undo history.
+            if switched or self.definition.toPlainText() != ch.definition:
+                self.definition.setPlainText(ch.definition)
             self.definition.blockSignals(False)
             self._def_dirty = False
             self.eliminated.blockSignals(True)
@@ -217,7 +225,8 @@ class _ChoiceTab(QWidget):
         else:
             self.role.setCurrentIndex(self.role.findData(ch.role))
         if self.is_task_state:
-            self.symbol_edit.setText(ch.symbol)
+            if switched or not self.symbol_edit.isModified():
+                self.symbol_edit.setText(ch.symbol)
         n = self._usage_count(ch.id)
         noun = "task" if self.is_task_state else "cause"
         self.usage.setText(f"Used by {n} {noun}{'s' if n != 1 else ''}"
@@ -237,6 +246,7 @@ class _ChoiceTab(QWidget):
 
     def _set_symbol(self, symbol: str) -> None:
         ch = self._current()
+        self.symbol_edit.setModified(False)
         symbol = symbol.strip()
         if ch and symbol and symbol != ch.symbol:
             self._update(symbol=symbol)
@@ -246,8 +256,11 @@ class _ChoiceTab(QWidget):
     def _name_edited(self) -> None:
         ch = self._current()
         text = self.name.text().strip()
+        self.name.setModified(False)
         if ch and text and text != ch.name:
             self._update(name=text)
+        elif ch:
+            self.name.setText(ch.name)  # blank or unchanged: show the stored name
 
     def _pick_color(self) -> None:
         ch = self._current()
@@ -260,7 +273,7 @@ class _ChoiceTab(QWidget):
     def _definition_edited(self) -> None:
         # Save to the level whose definition is on screen, which may no longer be the
         # current row (this runs after the list selection has already moved).
-        level = self.doc.levels.get(getattr(self, "_shown_id", None))
+        level = self.doc.levels.get(self._shown_id)
         text = self.definition.toPlainText()
         self._def_dirty = False
         if level and text != level.definition:
@@ -378,6 +391,9 @@ class ChoicesDialog(QDialog):
         close.rejected.connect(self.reject)
         bottom.addWidget(close)
         layout.addLayout(bottom)
+        # Enter commits a text field; it must not also press Add, a color or Close.
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
 
     def save_template(self) -> None:
         if self.settings is None:

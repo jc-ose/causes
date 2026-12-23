@@ -28,6 +28,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgGenerator
 from PySide6.QtWidgets import (
+    QApplication,
     QGraphicsItem,
     QGraphicsLineItem,
     QGraphicsScene,
@@ -220,6 +221,7 @@ class DiagramScene(QGraphicsScene):
     """Holds the items for one `Diagram` and reports bone selection."""
 
     boneSelected = Signal(object)  # bone id (int) or None
+    selectionCleared = Signal()  # the user clicked away: nothing is selected now
     boneActivated = Signal(int)  # double-click: jump to editing this bone
     boneContextMenu = Signal(int, QPoint)  # right-click: bone id, global screen position
 
@@ -271,6 +273,7 @@ class DiagramScene(QGraphicsScene):
         self._apply_filter()
 
     def _apply_filter(self) -> None:
+        self._muted = True  # a selected item that stops being selectable is deselected
         for item in self.items():
             if isinstance(item, LabelItem):
                 bone_id = item.label.bone_id
@@ -280,6 +283,15 @@ class DiagramScene(QGraphicsScene):
                 continue
             state = self._filter.state(bone_id) if self._filter else "match"
             item.setOpacity(self.FILTER_OPACITY[state])
+            if bone_id is None:
+                continue
+            clickable = state != "out"
+            item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, clickable)
+            if clickable:
+                item.setCursor(Qt.CursorShape.PointingHandCursor)
+            else:
+                item.unsetCursor()
+        self._muted = False
 
     def selected_bone(self) -> int | None:
         for item in self.selectedItems():
@@ -299,9 +311,11 @@ class DiagramScene(QGraphicsScene):
         return item
 
     def _bone_at(self, scene_pos: QPointF) -> int | None:
+        """The bone under a point, ignoring bones the filter has faded out."""
         for item in self.items(scene_pos):
             bone = item.data(BONE_ID_KEY)
-            if bone is not None:
+            if bone is not None and not (self._filter
+                                         and self._filter.state(int(bone)) == "out"):
                 return int(bone)
         return None
 
@@ -332,6 +346,8 @@ class DiagramScene(QGraphicsScene):
             self.select_bone(bone)
             return
         self.boneSelected.emit(bone)
+        if bone is None:
+            self.selectionCleared.emit()
 
 
 class DiagramView(QGraphicsView):
@@ -346,11 +362,30 @@ class DiagramView(QGraphicsView):
         # While True, the diagram stays fitted as the view resizes or the diagram
         # changes. Zooming by hand turns it off; Fit turns it back on.
         self.auto_fit = True
+        self._press_pos = QPoint()
         self.setRenderHints(QPainter.RenderHint.Antialiasing
                             | QPainter.RenderHint.TextAntialiasing)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.SmartViewportUpdate)
+
+    def mousePressEvent(self, event) -> None:
+        self._press_pos = event.position().toPoint()
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        moved = (event.position().toPoint() - self._press_pos).manhattanLength()
+        if moved < QApplication.startDragDistance():
+            super().mouseReleaseEvent(event)
+            return
+        # Qt takes a quick pan for a click on empty space, which would deselect.
+        scene = self._scene
+        selected = scene.selected_bone()
+        scene._muted = True
+        super().mouseReleaseEvent(event)
+        scene._muted = False
+        if selected is not None and scene.selected_bone() != selected:
+            scene.select_bone(selected)
 
     def wheelEvent(self, event) -> None:
         factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15

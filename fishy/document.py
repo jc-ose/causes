@@ -41,12 +41,14 @@ from fishy.domain import (
     numbers,
 )
 from fishy.domain.tasks import (
+    TaskCounts,
     default_state_id,
     distinct_assignees,
     done_state_id,
     is_done,
     is_overdue,
     next_state_id,
+    number_sort_key,
     rolled_task_ids,
     task_sort_key,
     toggle_target,
@@ -95,6 +97,7 @@ class ProjectDocument(QObject):
         self.undo_stack = QUndoStack(self)
         self.undo_stack.setUndoLimit(500)
         self.today: Callable[[], date] = date.today  # injectable for tests (overdue)
+        self.task_rollup = False  # parent causes count their sub-causes' tasks
         self._reload_all()
         self.model = BoneTreeModel(self)
 
@@ -169,6 +172,13 @@ class ProjectDocument(QObject):
     def level_is_derived(self, bone_id: int) -> bool:
         return level_is_derived(self.tree, bone_id, self.project.level_rollup)
 
+    def pin_is_active(self, bone_id: int) -> bool:
+        """Whether a pin is overriding the roll-up right now. Without children or with
+        roll-up off there is nothing to override, so the pin isn't shown."""
+        bone = self.bone(bone_id)
+        return (bone.level_pinned and not bone.is_category and self.project.level_rollup
+                and bool(self.tree.kids(bone_id)))
+
     def summary(self, category_id: int):
         return category_summary(self.tree, category_id, self.statuses)
 
@@ -232,7 +242,7 @@ class ProjectDocument(QObject):
             self._model_insert(bone.parent_id, bone.position)
 
         def undo() -> None:
-            state["snap"] = self._remove(state["id"])
+            state["snap"] = self._remove(state["id"], unpin_parent=False)
 
         kind = "category" if parent_id is None else "cause"
         return state["id"] if self._run(f"Add {kind}", do, undo) else None
@@ -358,9 +368,9 @@ class ProjectDocument(QObject):
 
     # ----- bone helpers shared by do/undo -------------------------------- #
 
-    def _remove(self, bone_id: int):
+    def _remove(self, bone_id: int, unpin_parent: bool = True):
         b = self.bone(bone_id)
-        snap = self.repo.delete_bone(bone_id)
+        snap = self.repo.delete_bone(bone_id, unpin_parent)
         self.model.begin_remove(b.parent_id, b.position)
         self._reload_bones()
         self.model.end_remove()
@@ -649,19 +659,42 @@ class ProjectDocument(QObject):
         return is_overdue(self.tasks[task_id], self.task_states, self.today())
 
     def task_groups(self, bone_id: int) -> list[tuple[int, list[int]]]:
-        """Tasks shown for a bone, grouped by cause for categories (spec §4.5)."""
+        """Tasks shown for a bone, grouped by cause where they roll up (spec §4.5)."""
         key = self._task_key
         return [(g, sorted(ids, key=key))
-                for g, ids in _task_groups(self.tree, self.task_links, bone_id)]
+                for g, ids in _task_groups(self.tree, self.task_links, bone_id,
+                                           self.task_rollup)]
+
+    def sorted_bones(self, bone_ids: Iterable[int]) -> list[int]:
+        """The bones that still exist, in section-number order (1.2 before 1.10)."""
+        return sorted((b for b in bone_ids if b in self.tree.bones),
+                      key=lambda b: number_sort_key(self.numbers.get(b, "")))
 
     def _task_key(self, task_id: int) -> tuple:
         return task_sort_key(self.tasks[task_id], self.task_states)
 
-    def open_task_info(self, bone_id: int) -> tuple[int, bool]:
-        """(open task count, any open task critical); categories roll up their causes."""
-        open_ids = [t for t in rolled_task_ids(self.tree, self.task_links, bone_id)
-                    if not self.is_task_done(t)]
-        return len(open_ids), any(self.tasks[t].critical for t in open_ids)
+    def task_counts(self, bone_id: int) -> TaskCounts:
+        """Closed and total tasks shown for a bone, including any rolled up to it."""
+        ids = rolled_task_ids(self.tree, self.task_links, bone_id, self.task_rollup)
+        open_ids = [t for t in ids if not self.is_task_done(t)]
+        return TaskCounts(len(ids) - len(open_ids), len(ids),
+                          any(self.tasks[t].critical for t in open_ids))
+
+    def sub_cause_task_count(self, bone_id: int) -> int:
+        """Tasks below a bone that aren't linked to it directly."""
+        below: set[int] = set()
+        for sub in self.tree.walk(bone_id):
+            below |= self.task_links.get(sub, set())
+        return len(below - self.task_links.get(bone_id, set()))
+
+    def set_task_rollup(self, on: bool) -> None:
+        """Count sub-causes' tasks on parent causes. An app preference: not in the
+        project file, and not an undo step."""
+        if on == self.task_rollup:
+            return
+        self.task_rollup = on
+        self.model.refresh_derived()
+        self.tasksChanged.emit()
 
     def assignees(self) -> list[str]:
         return distinct_assignees(self.tasks.values())
@@ -836,8 +869,7 @@ class ProjectDocument(QObject):
                 children=[build(k) for k in self.tree.kids(bid)],
                 color=color, status_color=status.color if status else None,
                 collapsed=b.collapsed and not expanded, dimmed=bool(level and level.eliminated),
-                pinned=b.level_pinned and not b.is_category and bool(self.tree.kids(bid))
-                and self.project.level_rollup,
+                pinned=self.pin_is_active(bid),
                 progress=progress,
             )
 

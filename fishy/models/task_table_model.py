@@ -109,7 +109,7 @@ class TaskTableModel(QAbstractTableModel):
     # ----- data ----------------------------------------------------------- #
 
     def _bone_numbers(self, bone_ids: list[int]) -> list[str]:
-        return [self.doc.numbers.get(b, "") for b in bone_ids if b in self.doc.tree.bones]
+        return [self.doc.numbers.get(b, "") for b in self.doc.sorted_bones(bone_ids)]
 
     def data(self, index: Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if not index.isValid():
@@ -188,7 +188,7 @@ class TaskTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.ToolTipRole:
             if col is TaskCol.BONES:
                 return "\n".join(f"{doc.numbers.get(b, '')} {doc.bone(b).title}"
-                                 for b in task.bone_ids if b in doc.tree.bones) or "Unlinked"
+                                 for b in doc.sorted_bones(task.bone_ids)) or "Unlinked"
             if col is TaskCol.TITLE and task.notes:
                 return task.notes
             if col is TaskCol.DUE and doc.is_task_overdue(tid):

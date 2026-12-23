@@ -1,6 +1,6 @@
 # App: fishy (name may change)
 
-> Status: **v1 complete + tasks (v0.13)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phase 1 (v0.14)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -8,7 +8,9 @@
 > markers); v0.9 records milestone 5 (evidence log; FR-1.3, §4.5, §10.1, §12); v0.10 records
 > light/dark theming, done early (UI-1, §10.1); v0.11 records milestone 6 (export; §4.8, §10.1);
 > v0.12 records milestone 7 (filter, settings, recent files, open-twice warning); v0.13 records
-> milestone 8 (tasks: §4.9, UI-3, §10.1, Q17–Q21). Items marked
+> milestone 8 (tasks: §4.9, UI-3, §10.1, Q17–Q21); v0.14 records
+> phase 1 of the 2026-12 upgrade (FR-3.7, FR-8.6, FR-9.5, FR-9.10, UI-4, UI-7, UI-8, Q21).
+> Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
 ---
@@ -106,6 +108,7 @@ The app provides two primary interfaces that always stay in sync:
   - Example: a cause whose children are *Potential Contributor* and *Direct Cause* displays as *Direct Cause*. If every child is *Ruled Out*, the parent is *Ruled Out*.
   - Roll-up is **configurable per project**: *On* (default) or *Off*. With *Off*, every bone's level is set manually, as for leaf bones.
   - With roll-up on, a parent cause can be **pinned** to a manual level that overrides the roll-up (e.g., the team judges the parent itself to be the root cause). Pinned bones show a pin marker in the grid, the details panel and the diagram. Unpinning returns the bone to its rolled-up level.
+  - A pin is cleared when the parent loses its last child, in the same undo step. The bone keeps the level it was showing. A pin with nothing to override (no children, or roll-up off) is never shown.
   - Categories cannot be pinned; their level is always rolled up.
   - Rolled-up levels are shown as read-only (with an "auto" hint) in the grid and details, so it's clear why a level can't be edited directly.
   - Rolled-up levels are computed, not stored, so they can never go stale.
@@ -158,6 +161,7 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-8.3** Export respects the current style preset and collapse state, with an option to "export fully expanded".
 - **FR-8.4** Copy diagram to clipboard as an image.
 - **FR-8.5** Export bone data to text (as a bulleted list, tabbed by depth) or the full project to JSON (for interchange and backup).
+- **FR-8.6** Suggested names for every export and for *Save a copy* are `YYYY-MM-DD_name.ext`, using the local date (task lists: `YYYY-MM-DD_name_tasks.csv`).
 - *(Done in milestone 6.)* Also: the outline can be copied straight to the clipboard; the JSON includes images as base64 (optional) and computed numbers and rolled-up levels; legend and status-dot defaults come from the project, other export choices are remembered app-wide.
 
 ### 4.9 Tasks
@@ -177,7 +181,7 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **FR-9.5** Each bone's details panel has a **Tasks** section (open first, then by due date).
   Done tasks are hidden behind a *Show done (N)* toggle (an app setting); a task just marked
   done fades out after a moment. Categories also list their causes' tasks, grouped by cause,
-  each task once. **+ Add** and **Link existing…** create or attach tasks.
+  each task once; parent causes do the same when roll-up is on in Settings. **+ Add** and **Link existing…** create or attach tasks.
 - **FR-9.6** Deleting a bone removes only its links; its tasks stay (unlinked tasks show only
   in the Tasks window). Undo restores the links. Deleting a task asks first if log entries
   reference it; references then render as *deleted task #N*.
@@ -190,7 +194,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   assignee, critical, overdue, unlinked) and a summary line.
 - **FR-9.9** Tasks export to **CSV** (UTF-8 with BOM, CRLF) from the Tasks window (the rows
   shown) or the Export menu (all tasks). The JSON export includes task states and tasks.
-- **FR-9.10** The bone grid has a **Tasks** column: open count, ⚑ if any open task is critical;
+- **FR-9.10** The bone grid has a **Tasks** column: closed/total (`2/10` is two closed;
+  `—` is no tasks), ⚑ if any open task is critical;
   categories roll up their causes. Task states do not drive bone status; the diagram is
   unchanged.
 
@@ -199,7 +204,7 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **UI-1** A clean, modern look from simple theming: light and dark themes, one accent color, rounded surfaces, generous spacing, clear typography. Material Design is a source of inspiration, not a standard to follow. *(Done: System / Light / Dark, following the Windows setting live by default. The diagram canvas and legend stay white in both modes, like paper, to match exports.)*
 - **UI-2** Layout: a resizable **split view**, with the diagram on top or left and the data editor on the bottom or right. One click maximizes either pane, which gives tab-like behavior when wanted. Splitter position and orientation are remembered.
 - **UI-3** The data editor is a tree-grid (columns: Number, Title, Level, Status, # Log entries, Tasks, Updated) beside or above a details panel for the selected bone.
-- **UI-4** Inline editing in the grid: title text, a level dropdown with color swatches, a status dropdown. Dropdowns list choices by name (never by id) and commit as soon as one is picked.
+- **UI-4** Inline editing in the grid: title text, a level dropdown with color swatches, a status dropdown. Dropdowns list choices by name (never by id) and commit as soon as one is picked. The scroll wheel never changes a dropdown or date field.
 - **UI-5** The two panes share a single selection model and are always in sync.
 - **UI-6** Keyboard-first editing in the tree (agreed map):
 
@@ -215,8 +220,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   | + / − | Expand / collapse (← / → are used for outdent/indent) |
   | Ctrl+F | Find by title |
   | Ctrl+Z / Ctrl+Y | Undo / redo |
-- **UI-7** Filter and search: by text, level and status. Filtered-out bones are dimmed in the diagram. *(Done in milestone 7. Find by title (Ctrl+F) jumps; Filter (Ctrl+Shift+F) filters by text, level and status. OR within a list, AND across lists; levels as rolled up; matches' ancestors stay visible in grey; non-matches are hidden in the grid and faded on the diagram; exports ignore the filter.)*
-- **UI-8** Settings dialog for theme, default style preset, level templates and the current user's display name. *(Done; also the default category template.)*
+- **UI-7** Filter and search: by text, level and status. Filtered-out bones are dimmed in the diagram. *(Done in milestone 7. Find by title (Ctrl+F) jumps; Filter (Ctrl+Shift+F) filters by text, level and status. OR within a list, AND across lists; levels as rolled up; matches' ancestors stay visible in grey; non-matches are hidden in the grid and faded on the diagram; exports ignore the filter. Applying a filter clears the selection; faded bones can't be selected; clicking empty diagram space deselects while filtering.)*
+- **UI-8** Settings dialog for theme, default style preset, level templates and the current user's display name. *(Done; also the default category template and task roll-up to parent causes.)*
 
 ## 6. Non-Functional Requirements
 
@@ -456,7 +461,7 @@ above in these deliberate ways:
 | Q18 | Existing `- [ ]` lines in entries? | A *Convert to task* action, non-disruptive to the entry (FR-9.7). |
 | Q19 | Assignee? | Free text with suggestions from names already used (FR-9.1). |
 | Q20 | Where does the all-tasks list live? | A separate non-modal window, like the Timeline (FR-9.8). |
-| Q21 | Do categories show their causes' tasks? | Yes: grid count and Tasks section roll up (FR-9.5, FR-9.10). Parent causes don't. |
+| Q21 | Do categories show their causes' tasks? | Yes: grid count and Tasks section roll up (FR-9.5, FR-9.10). Parent causes do too when *Roll up tasks to parent causes* is on in Settings (per computer, off by default). |
 
 ### 11.2 Open
 

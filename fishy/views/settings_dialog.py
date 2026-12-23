@@ -11,6 +11,7 @@ import getpass
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -27,10 +28,12 @@ from fishy import theme
 from fishy.domain import CATEGORY_TEMPLATES
 from fishy.layout import PRESETS
 from fishy.views.choices_dialog import LEVEL_TEMPLATE_KEY, saved_level_template
+from fishy.views.wheel_guard import no_wheel
 
 USER_NAME_KEY = "user/display_name"
 NEW_STYLE_KEY = "new_project/style_preset"
 NEW_TEMPLATE_KEY = "new_project/category_template"
+TASK_ROLLUP_KEY = "tasks/rollup_parents"
 
 
 def os_account_name() -> str:
@@ -56,6 +59,10 @@ def new_project_template(settings: QSettings) -> str:
     return template if template in CATEGORY_TEMPLATES else "6M"
 
 
+def task_rollup_enabled(settings: QSettings) -> bool:
+    return bool(settings.value(TASK_ROLLUP_KEY, False, type=bool))
+
+
 class SettingsDialog(QDialog):
     def __init__(self, settings: QSettings, parent=None) -> None:
         super().__init__(parent)
@@ -74,7 +81,7 @@ class SettingsDialog(QDialog):
 
         look = QGroupBox("Appearance")
         look_form = QFormLayout(look)
-        self.theme = QComboBox()
+        self.theme = no_wheel(QComboBox())
         for key, label in (("system", "System (follow Windows)"), ("light", "Light"),
                            ("dark", "Dark")):
             self.theme.addItem(label, key)
@@ -83,13 +90,22 @@ class SettingsDialog(QDialog):
         self.theme.setCurrentIndex(max(0, self.theme.findData(mode)))
         look_form.addRow("Theme", self.theme)
 
+        tasks = QGroupBox("Tasks")
+        tasks_box = QVBoxLayout(tasks)
+        self.task_rollup = QCheckBox("Roll up tasks to parent causes")
+        self.task_rollup.setChecked(task_rollup_enabled(settings))
+        tasks_box.addWidget(self.task_rollup)
+        tasks_box.addWidget(theme.mark(QLabel(
+            "Parent causes also count and list their sub-causes' tasks. "
+            "Categories always do."), muted=True, small=True))
+
         new = QGroupBox("New projects")
         new_form = QFormLayout(new)
-        self.template = QComboBox()
+        self.template = no_wheel(QComboBox())
         self.template.addItems(list(CATEGORY_TEMPLATES))
         self.template.setCurrentText(new_project_template(settings))
         new_form.addRow("Categories", self.template)
-        self.style = QComboBox()
+        self.style = no_wheel(QComboBox())
         self.style.addItems(list(PRESETS))
         self.style.setCurrentText(new_project_style(settings))
         new_form.addRow("Diagram style", self.style)
@@ -112,7 +128,7 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout = QVBoxLayout(self)
-        for box in (you, look, new):
+        for box in (you, look, tasks, new):
             layout.addWidget(box)
         layout.addWidget(buttons)
 
@@ -140,6 +156,7 @@ class SettingsDialog(QDialog):
         s.setValue(USER_NAME_KEY, self.name_value())
         s.setValue(NEW_STYLE_KEY, self.style.currentText())
         s.setValue(NEW_TEMPLATE_KEY, self.template.currentText())
+        s.setValue(TASK_ROLLUP_KEY, self.task_rollup.isChecked())
         if self._reset_pending:
             s.remove(LEVEL_TEMPLATE_KEY)
         mgr = theme.manager()

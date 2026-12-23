@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from fishy.document import ProjectDocument
 from fishy.models.bone_tree_model import BoneIdRole, Col, LevelDerivedRole
+from fishy.views.wheel_guard import no_wheel
 
 
 def swatch(color: str, size: int = 12) -> QIcon:
@@ -61,7 +62,7 @@ class ChoiceDelegate(QStyledItemDelegate):
 
     def createEditor(self, parent: QWidget, option: QStyleOptionViewItem,
                      index: QModelIndex) -> QWidget:
-        combo = QComboBox(parent)
+        combo = no_wheel(QComboBox(parent))
         for choice in self._choices():
             combo.addItem(swatch(choice.color), choice.name, choice.id)
             tip = getattr(choice, "definition", "")
@@ -151,7 +152,7 @@ class BoneTreeView(QTreeView):
         header.setMinimumSectionSize(36)
         # Title stretches and gets whatever the fixed columns leave; keep those compact.
         for col, width in ((Col.NUMBER, 56), (Col.LEVEL, 175), (Col.STATUS, 140),
-                           (Col.LOG, 40), (Col.TASKS, 52), (Col.UPDATED, 118)):
+                           (Col.LOG, 40), (Col.TASKS, 76), (Col.UPDATED, 118)):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
             header.resizeSection(col, width)
         self.expandAll()

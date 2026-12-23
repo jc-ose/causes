@@ -135,7 +135,7 @@ class BoneTreeModel(QAbstractItemModel):
         if role == LevelDerivedRole:
             return doc.level_is_derived(bid)
         if role == PinnedRole:
-            return bone.level_pinned
+            return doc.pin_is_active(bid)
         if role == StatusIdRole:
             return bone.status_id
 
@@ -157,7 +157,7 @@ class BoneTreeModel(QAbstractItemModel):
                     return "" if role == Qt.ItemDataRole.DisplayRole else None
                 if role == Qt.ItemDataRole.EditRole:
                     return level.id
-                if bone.level_pinned:
+                if doc.pin_is_active(bid):
                     return f"{level.name} (pinned)"
                 if doc.level_is_derived(bid):
                     return f"{level.name} (auto)"
@@ -176,8 +176,8 @@ class BoneTreeModel(QAbstractItemModel):
             if col is Col.TASKS:
                 if role != Qt.ItemDataRole.DisplayRole:
                     return None
-                n, critical = doc.open_task_info(bid)
-                return "" if not n else f"{n} ⚑" if critical else str(n)
+                counts = doc.task_counts(bid)
+                return f"{counts.text} ⚑" if counts.critical else counts.text
 
         if role == Qt.ItemDataRole.DecorationRole:
             if col is Col.LEVEL:
@@ -194,16 +194,28 @@ class BoneTreeModel(QAbstractItemModel):
                 return QColor(theme.current().muted)
 
         if role == Qt.ItemDataRole.ToolTipRole and col is Col.TASKS:
-            titles = [doc.tasks[t].title for _, ids in doc.task_groups(bid) for t in ids
-                      if not doc.is_task_done(t)]
-            return "\n".join(f"☐ {t}" for t in titles) or None
+            return self._tasks_tooltip(bid)
         if role == Qt.ItemDataRole.ToolTipRole and col is Col.LEVEL:
             level = doc.effective_level(bid)
             if level:
                 how = ("Rolled up from its causes" if doc.level_is_derived(bid)
-                       else "Pinned: overrides roll-up" if bone.level_pinned else "Set directly")
+                       else "Pinned: overrides roll-up" if doc.pin_is_active(bid)
+                       else "Set directly")
                 return f"{level.name}: {level.definition}\n{how}"
         return None
+
+    def _tasks_tooltip(self, bone_id: int) -> str:
+        doc = self.doc
+        counts = doc.task_counts(bone_id)
+        lines = [f"{counts.closed} of {counts.total} closed" if counts.total
+                 else "No tasks linked here"]
+        lines += [f"☐ {doc.tasks[t].title}" for _, ids in doc.task_groups(bone_id)
+                  for t in ids if not doc.is_task_done(t)]
+        if not doc.bone(bone_id).is_category and not doc.task_rollup:
+            more = doc.sub_cause_task_count(bone_id)
+            if more:  # don't let a parent look neglected when its sub-causes have work
+                lines.append(f"{more} more on sub-causes")
+        return "\n".join(lines)
 
     def flags(self, index: Index) -> Qt.ItemFlag:
         if not index.isValid():

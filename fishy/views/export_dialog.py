@@ -7,7 +7,6 @@ status checkboxes start from the project's own display settings.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSettings, Qt, QTimer
@@ -46,16 +45,13 @@ from fishy.export import (
     render_image,
 )
 from fishy.export.diagram import render_into, resolve_orientation
+from fishy.export.naming import dated_filename
 from fishy.layout import MeasureFn
+from fishy.views.wheel_guard import no_wheel
 
 FORMATS = (("png", "PNG image"), ("svg", "SVG (vector)"), ("pdf", "PDF (vector)"))
 SCALES = ((1.0, "1× (screen)"), (2.0, "2× (sharp)"), (3.0, "3×"), (4.0, "4× (print)"))
 PREVIEW_W, PREVIEW_H = 560, 300
-
-
-def safe_filename(name: str) -> str:
-    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name).strip().rstrip(".")
-    return cleaned or "fishbone"
 
 
 class ExportDialog(QDialog):
@@ -130,7 +126,7 @@ class ExportDialog(QDialog):
         png_page = QWidget()
         png_form = QFormLayout(png_page)
         png_form.setContentsMargins(0, 0, 0, 0)
-        self.scale = QComboBox()
+        self.scale = no_wheel(QComboBox())
         for value, label in SCALES:
             self.scale.addItem(label, value)
         self.scale.setCurrentIndex(max(0, self.scale.findData(float(self._get("scale", 2.0)))))
@@ -152,10 +148,10 @@ class ExportDialog(QDialog):
         pdf_page = QWidget()
         pdf_form = QFormLayout(pdf_page)
         pdf_form.setContentsMargins(0, 0, 0, 0)
-        self.page = QComboBox()
+        self.page = no_wheel(QComboBox())
         self.page.addItems(list(PAGE_SIZES))
         self.page.setCurrentText(self._get("page", "Letter"))
-        self.orientation = QComboBox()
+        self.orientation = no_wheel(QComboBox())
         for key in ORIENTATIONS:
             self.orientation.addItem(key.capitalize(), key)
         self.orientation.setCurrentIndex(
@@ -303,7 +299,7 @@ class ExportDialog(QDialog):
     def suggested_path(self) -> str:
         folder = self._get("folder", "") or (str(Path(self.project_path).parent)
                                              if self.project_path else "")
-        name = f"{safe_filename(self.doc.project.name)}.{self.format()}"
+        name = dated_filename(self.doc.project.name, f".{self.format()}")
         return str(Path(folder) / name) if folder else name
 
     def export(self, path: str | None = None) -> bool:

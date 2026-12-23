@@ -65,9 +65,9 @@ def test_category_open_info_rolls_up(doc):
     doc.add_task("x", [a1], critical=True)
     done = doc.add_task("y", [a1])
     doc.toggle_task(done)
-    assert doc.open_task_info(cat) == (1, True)
-    assert doc.open_task_info(a) == (0, False)  # parent causes: direct only
-    assert doc.open_task_info(a1) == (1, True)
+    assert doc.task_counts(cat) == (1, 2, True)
+    assert doc.task_counts(a) == (0, 0, False)  # parent causes: direct only
+    assert doc.task_counts(a1) == (1, 2, True)
 
 
 def test_task_groups_sorted_for_display(doc):

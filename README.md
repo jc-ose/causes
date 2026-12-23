@@ -27,6 +27,10 @@ See [requirements.md](requirements.md) for the full specification.
   their own checkbox symbols, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **December 2026 upgrade, phase 1: done.** Fixes to the Definitions dialog, leftover pins and
+  selection under a filter; closed/total task counts with optional roll-up to parent causes;
+  dated export names; and no accidental edits from the scroll wheel. The remaining phases are in
+  `docs/2026-12_planning/2026-12-implementation-plan.md`.
 
 All v1 milestones are complete. Next candidates (see requirements §1.2): packaging as an
 installer, a full investigation report, status roll-up rules.
@@ -67,12 +71,14 @@ Ctrl+, settings.
 
 Other ways to edit:
 - Double-click the Level or Status cell to get a named, color-coded dropdown. Choosing a
-  level for a rolled-up parent pins it.
+  level for a rolled-up parent pins it. The pin goes away when the parent loses its last
+  sub-cause; the parent keeps the level it was showing.
 - Drag rows to reorder or reparent them. Dropping on a row makes the dragged bone its
   last child.
 - Right-click a row or a bone in the diagram for level, status, pin, add, collapse in
   diagram, and delete.
 - Double-click a bone in the diagram to jump to its title in the details panel.
+- The scroll wheel never changes a dropdown or date field; it scrolls the panel instead.
 - Moves that turn a cause into a category (or the reverse) ask first.
 
 ### Evidence
@@ -107,7 +113,10 @@ category also lists the tasks of its causes, grouped by cause. Click a checkbox 
 done, right-click it for every state, Ctrl+Shift+Enter cycles states, double-click to edit
 (title, state, assignee, due date, critical, notes, linked bones, and the entries that
 reference it). Done tasks are hidden until you press **Show done**. Overdue dates are red;
-⚑ marks critical tasks. The grid's **Tasks** column shows each bone's open count.
+⚑ marks critical tasks. The grid's **Tasks** column shows closed/total for each bone: `2/10` is
+two closed and eight open, `—` is no tasks, and ⚑ means an open one is critical. Turn on
+**Settings → Roll up tasks to parent causes** to have parent causes count and list their
+sub-causes' tasks, as categories do.
 
 **Tasks** (Ctrl+Shift+T) opens every task in one window: sort by any column, edit in place,
 filter by text, assignee, critical, overdue or unlinked, and **Export CSV…** (the rows shown).
@@ -139,7 +148,7 @@ their meaning. All UI colors live in `fishy/theme.py`; widgets opt in with prope
 ### Export
 
 **Export** (first toolbar, Ctrl+Shift+E) opens the diagram export dialog; the arrow beside it
-has the rest.
+has the rest. Suggested names start with today's date, e.g. `2026-12-22_Pump failure.png`.
 
 - **Diagram:** PNG (1×–4×; the pixel size is shown), SVG or PDF (Letter, Legal, Tabloid, A4 or
   A3; auto, landscape or portrait; one page, scaled to fit and centered). The preview shows
@@ -165,12 +174,14 @@ count; categories have no status, so a status filter shows them only as context.
 Matches show normally and their parents stay visible in grey; everything else is hidden in
 the grid and faded on the diagram. The filter follows your edits (set a bone to Blocked and it
 appears), the bone you're working on stays visible until you move off it, and **✕** clears
-it. Exports ignore the filter, and it isn't saved with the project.
+it. Applying a filter clears the selection. Faded bones can't be clicked, and clicking empty
+diagram space deselects. Find and links can still open a hidden bone; it fades again when you
+move on. Exports ignore the filter, and it isn't saved with the project.
 
 ### Settings, recent projects, and files open twice
 
 - **Settings…** (Ctrl+,): your name (stamped on your changes; defaults to your Windows
-  account), theme, and for new projects the category template, diagram style, and whether
+  account), theme, whether tasks roll up to parent causes, and for new projects the category template, diagram style, and whether
   to use your saved level set or the built-in one. These are settings for this computer,
   not the project.
 - **Open ▾** lists the last 8 projects; missing ones are greyed out.
@@ -184,7 +195,7 @@ it. Exports ignore the filter, and it isn't saved with the project.
 ```
 fishy/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
-                       #   tasks.py (open/overdue, toggle/cycle, category task roll-up)
+                       #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3)
     db.py              # connect, migrate (with backup), integrity checks
@@ -211,13 +222,15 @@ fishy/
   export/
     diagram.py         # off-screen export scene, title block, PNG/SVG/PDF/clipboard rendering
     data.py            # outline text, project JSON, tasks CSV
+    naming.py          # suggested file names
   views/export_dialog.py  # export dialog with live preview
   views/filter_panel.py   # filter drop-down
   views/settings_dialog.py  # Settings (UI-8)
+  views/wheel_guard.py    # keeps the scroll wheel from changing fields
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 242 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 289 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

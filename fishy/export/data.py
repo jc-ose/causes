@@ -58,8 +58,8 @@ def _details(doc: ProjectDocument, bid: int) -> str:
     parts = []
     if level:
         auto = doc.level_is_derived(bid)
-        parts.append(level.name + (" (auto)" if auto else " (pinned)" if b.level_pinned
-                                   and doc.tree.kids(bid) else ""))
+        parts.append(level.name + (" (auto)" if auto else " (pinned)" if doc.pin_is_active(bid)
+                                   else ""))
     if b.is_category:
         s = doc.summary(bid)
         if s.total:
@@ -189,7 +189,7 @@ def task_rows(doc: ProjectDocument, task_ids: list[int] | None = None) -> list[l
         task = doc.tasks[tid]
         st = doc.task_states.get(task.state_id)
         bones = "; ".join(f"{doc.numbers.get(b, '')} {doc.bone(b).title}".strip()
-                          for b in task.bone_ids if b in doc.tree.bones)
+                          for b in doc.sorted_bones(task.bone_ids))
         rows.append([str(tid), st.name if st else "", yes(doc.is_task_done(tid)), task.title,
                      bones, task.assignee or "", task.due_date or "", yes(task.critical),
                      yes(doc.is_task_overdue(tid)), task.notes, local_time(task.created_at),

@@ -8,6 +8,7 @@ written through immediately. Views refresh on `doc.tasksChanged`.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import Path
 
 from PySide6.QtCore import QDate, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QFont, QKeySequence, QShortcut
@@ -44,6 +45,7 @@ from fishy.document import ProjectDocument
 from fishy.domain.tasks import default_state_id, done_state_id
 from fishy.markdown_render import TaskInfo, TaskLabel, summary_line
 from fishy.models.bone_tree_model import local_time
+from fishy.views.wheel_guard import no_wheel
 
 
 def task_info_fn(doc: ProjectDocument) -> TaskLabel:
@@ -182,17 +184,17 @@ class TaskEditor(QDialog):
         self.title = QLineEdit()
         self.title.editingFinished.connect(self._commit_title)
         form.addRow("Title", self.title)
-        self.state = QComboBox()
+        self.state = no_wheel(QComboBox())
         self.state.activated.connect(self._state_chosen)
         form.addRow("State", self.state)
-        self.assignee = QComboBox()
+        self.assignee = no_wheel(QComboBox())
         self.assignee.setEditable(True)
         self.assignee.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         self.assignee.lineEdit().setPlaceholderText("Unassigned")
         self.assignee.lineEdit().editingFinished.connect(self._commit_assignee)
         self.assignee.activated.connect(lambda _i: self._commit_assignee())
         form.addRow("Assignee", self.assignee)
-        self.due = QDateEdit()
+        self.due = no_wheel(QDateEdit())
         self.due.setCalendarPopup(True)
         self.due.setDisplayFormat("yyyy-MM-dd")
         self.due.dateChanged.connect(self._commit_due)
@@ -279,7 +281,7 @@ class TaskEditor(QDialog):
             w.blockSignals(False)
 
         self.bones.clear()
-        for bid in task.bone_ids:
+        for bid in self.doc.sorted_bones(task.bone_ids):
             item = QListWidgetItem(_bone_label(self.doc, bid))
             item.setData(Qt.ItemDataRole.UserRole, bid)
             self.bones.addItem(item)
@@ -535,8 +537,7 @@ class BoneTasksSection(QWidget):
         self._fading &= done_ids
         visible_done = done_ids if show_done else self._fading
         self._shown_open = set(all_ids) - done_ids
-        n_open = len(self._shown_open)
-        self.header.setText(f"Tasks ({n_open} open)" if all_ids else "Tasks")
+        self.header.setText(f"Tasks ({doc.task_counts(bid).text})" if all_ids else "Tasks")
         hidden = len(done_ids - visible_done)
         self.show_done.setText(f"Show done ({hidden})" if not show_done
                                else f"Hide done ({len(done_ids)})")
@@ -565,6 +566,8 @@ class BoneTasksSection(QWidget):
             self.empty_label.setText(
                 "All tasks are done." if all_ids else
                 "No tasks on this category or its causes yet." if is_cat else
+                "No tasks on this cause or its sub-causes yet."
+                if doc.task_rollup and doc.tree.kids(bid) else
                 "No tasks linked to this bone yet.")
             self.empty_label.show()
 
@@ -709,7 +712,7 @@ class _AssigneeDelegate(QStyledItemDelegate):
         self.doc = doc
 
     def createEditor(self, parent, option, index):
-        combo = QComboBox(parent)
+        combo = no_wheel(QComboBox(parent))
         combo.setEditable(True)
         combo.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         combo.addItems(self.doc.assignees())
@@ -724,7 +727,7 @@ class _AssigneeDelegate(QStyledItemDelegate):
 
 class _DueDelegate(QStyledItemDelegate):
     def createEditor(self, parent, option, index):
-        edit = QDateEdit(parent)
+        edit = no_wheel(QDateEdit(parent))
         edit.setCalendarPopup(True)
         edit.setDisplayFormat("yyyy-MM-dd")
         edit.setMinimumDate(NO_DATE)
@@ -763,7 +766,7 @@ class TasksWindow(QDialog):
         self.hide_done = QCheckBox("Hide done")
         self.hide_done.setChecked(True)
         bar.addWidget(self.hide_done)
-        self.assignee_filter = QComboBox()
+        self.assignee_filter = no_wheel(QComboBox())
         self.assignee_filter.setMinimumWidth(140)
         bar.addWidget(self.assignee_filter)
         self.critical_only = QCheckBox("Critical only")
@@ -918,8 +921,11 @@ class TasksWindow(QDialog):
 
     def export_csv(self) -> None:
         from fishy.export import data
+        from fishy.export.naming import dated_filename
 
-        path, _ = QFileDialog.getSaveFileName(self, "Export tasks", "tasks.csv",
+        folder = Path(self.doc.path).parent if self.doc.path else Path()
+        suggested = folder / dated_filename(self.doc.project.name, ".csv", "tasks")
+        path, _ = QFileDialog.getSaveFileName(self, "Export tasks", str(suggested),
                                               "CSV (*.csv)")
         if not path:
             return

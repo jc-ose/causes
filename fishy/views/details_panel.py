@@ -33,6 +33,7 @@ from fishy.models.bone_tree_model import local_time
 from fishy.views.bone_tree_view import swatch
 from fishy.views.evidence import EvidenceLog
 from fishy.views.tasks import BoneTasksSection
+from fishy.views.wheel_guard import no_wheel
 
 DESCRIPTION_IDLE_MS = 1200
 
@@ -85,7 +86,7 @@ class DetailsPanel(QWidget):
         self.title.editingFinished.connect(self._commit_title)
         form.addRow("Title", self.title)
 
-        self.level = QComboBox()
+        self.level = no_wheel(QComboBox())
         self.level.activated.connect(self._level_chosen)
         self.pin = QCheckBox("Pin")
         self.pin.setToolTip("Override the rolled-up level with this bone's own level")
@@ -99,7 +100,7 @@ class DetailsPanel(QWidget):
         theme.mark(self.level_hint, muted=True)
         form.addRow("", self.level_hint)
 
-        self.status = QComboBox()
+        self.status = no_wheel(QComboBox())
         self.status.activated.connect(self._status_chosen)
         self.summary = QLabel()
         self.status_stack = QStackedWidget()
@@ -228,7 +229,7 @@ class DetailsPanel(QWidget):
             hint = "Categories show the most severe level among their causes."
         elif derived:
             hint = "Rolled up from its causes. Choosing a level pins it."
-        elif bone.level_pinned and has_kids:
+        elif doc.pin_is_active(bid):
             hint = "Pinned: overrides the rolled-up level."
         else:
             hint = effective.definition if effective else ""

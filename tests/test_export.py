@@ -25,8 +25,9 @@ from fishy.export import (
     write_json,
 )
 from fishy.export.diagram import MAX_PNG_SIDE, TitleBlockItem
+from fishy.export.naming import safe_filename
 from fishy.views.diagram_view import LabelItem, qt_measure
-from fishy.views.export_dialog import ExportDialog, safe_filename
+from fishy.views.export_dialog import ExportDialog
 
 
 @pytest.fixture
