@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
 import pytest
 
 from fishy.storage import Repository, db
@@ -24,13 +27,10 @@ def test_new_project_has_default_task_states(repo):
     assert repo.default_task_state_id() == st[0].id
 
 
-def test_v2_file_upgrades_to_v3_with_backup(tmp_path, monkeypatch):
-    v2 = [m for m in db._migrations() if m[0] <= 2]
-    monkeypatch.setattr(db, "_migrations", lambda: v2)
-    Repository.create(tmp_path / "o.fishy", "Old", "P").close()
-    monkeypatch.undo()
+def test_v2_file_gains_tasks_with_backup(tmp_path):
+    shutil.copy(Path(__file__).parent / "data" / "v2.fishy", tmp_path / "o.fishy")
     r = Repository.open(tmp_path / "o.fishy")
-    assert db.schema_version(r.conn) == 3 and len(r.task_states()) == 4
+    assert db.schema_version(r.conn) == db.latest_version() and len(r.task_states()) == 4
     assert (tmp_path / "o.fishy.bak-v2").exists()
     r.close()
 

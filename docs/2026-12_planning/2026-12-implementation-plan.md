@@ -1,6 +1,6 @@
 # fishy: December 2026 implementation plan
 
-Status: **approved** 2026-12-22. Phase 1 is done. Phase 2 build steps: `docs/superpowers/plans/2026-12-22-phase-2-evidence-prompts.md`. Source: `2026-12-upgrade-plan.md`.
+Status: **approved** 2026-12-22. Phases 1, 2 and 3 are done. Phase 3 build steps: `docs/superpowers/plans/2026-12-23-phase-3-task-icons.md`. Source: `2026-12-upgrade-plan.md`.
 
 This plan covers all 3 bugs, 8 enhancements and the Events feature, in six phases. Each phase leaves the app usable and can ship alone. Bug causes come from reading the code; each fix starts with a failing test that confirms the cause.
 

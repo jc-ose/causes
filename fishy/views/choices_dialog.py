@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
 from fishy import theme
 from fishy.document import ProjectDocument
 from fishy.domain import StatusRole
+from fishy.task_icons import ICONS, NEW_STATE_ICON
 from fishy.views.bone_tree_view import swatch
 from fishy.views.details_panel import DESCRIPTION_IDLE_MS, _FocusOutPlainTextEdit
 from fishy.views.wheel_guard import no_wheel
@@ -99,6 +100,13 @@ class _ChoiceTab(QWidget):
         self.color_btn.clicked.connect(self._pick_color)
         form.addRow("Color", self.color_btn)
         if self.is_task_state:
+            self.icon = no_wheel(QComboBox())
+            self.icon.setToolTip("Drawn as this state's checkbox, in its color")
+            for name, label in ICONS.items():
+                self.icon.addItem(label, name)
+            self.icon.addItem("Text symbol", None)
+            self.icon.activated.connect(self._icon_chosen)
+            form.addRow("Icon", self.icon)
             self.symbol_edit = QLineEdit()
             self.symbol_edit.setMaxLength(2)
             self.symbol_edit.setFixedWidth(60)
@@ -111,11 +119,14 @@ class _ChoiceTab(QWidget):
                 act = QAction(glyph, pick)
                 act.triggered.connect(lambda _=False, g=glyph: self._set_symbol(g))
                 pick.addAction(act)
-            symbol_row = QHBoxLayout()
+            self.symbol_row = QWidget()
+            symbol_row = QHBoxLayout(self.symbol_row)
+            symbol_row.setContentsMargins(0, 0, 0, 0)
             symbol_row.addWidget(self.symbol_edit)
             symbol_row.addWidget(pick)
             symbol_row.addStretch(1)
-            form.addRow("Symbol", symbol_row)
+            form.addRow("Symbol", self.symbol_row)
+            self.form = form
         if self.is_level:
             self.definition = _FocusOutPlainTextEdit(self.flush)
             self.definition.setPlaceholderText("Shown in the legend and as a tooltip")
@@ -182,7 +193,8 @@ class _ChoiceTab(QWidget):
         self.list.clear()
         for ch in self._choices():
             text = ch.name + ("   (default)" if ch.is_default else "")
-            item = QListWidgetItem(swatch(ch.color, 14), text)
+            icon = theme.state_icon(ch) if self.is_task_state else swatch(ch.color, 14)
+            item = QListWidgetItem(icon, text)
             item.setData(Qt.ItemDataRole.UserRole, ch.id)
             self.list.addItem(item)
         ids = [c.id for c in self._choices()]
@@ -227,6 +239,12 @@ class _ChoiceTab(QWidget):
         if self.is_task_state:
             if switched or not self.symbol_edit.isModified():
                 self.symbol_edit.setText(ch.symbol)
+            for i, name in enumerate(ICONS):
+                self.icon.setItemIcon(i, theme.task_icon(name, ch.color))
+            self.icon.setItemIcon(len(ICONS), theme.glyph_icon(ch.symbol, ch.color))
+            shown = ch.icon if ch.icon in ICONS else None
+            self.icon.setCurrentIndex(self.icon.findData(shown) if shown else len(ICONS))
+            self.form.setRowVisible(self.symbol_row, shown is None)
         n = self._usage_count(ch.id)
         noun = "task" if self.is_task_state else "cause"
         self.usage.setText(f"Used by {n} {noun}{'s' if n != 1 else ''}"
@@ -240,6 +258,12 @@ class _ChoiceTab(QWidget):
             return
         if not self._ops["update"](ch.id, **fields):
             self._show_current()  # rejected (e.g. last done state): show the real value
+
+    def _icon_chosen(self, _index: int) -> None:
+        ch = self._current()
+        icon = self.icon.currentData()
+        if ch and icon != ch.icon:
+            self._update(icon=icon)
 
     def _symbol_edited(self) -> None:
         self._set_symbol(self.symbol_edit.text())
@@ -314,7 +338,7 @@ class _ChoiceTab(QWidget):
             self.doc.add_level(name.strip(), "#607d8b", index=index)
         elif self.is_task_state:
             self.doc.add_task_state(name.strip(), "#607d8b", "◔", StatusRole.ACTIVE,
-                                    index=index)
+                                    index=index, icon=NEW_STATE_ICON)
         else:
             self.doc.add_status(name.strip(), "#607d8b", StatusRole.ACTIVE, index=index)
         self.list.setCurrentRow(index if index is not None else self.list.count() - 1)

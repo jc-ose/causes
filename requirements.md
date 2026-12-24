@@ -1,6 +1,6 @@
 # App: fishy (name may change)
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–2 (v0.15)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–3 (v0.16)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -10,7 +10,8 @@
 > v0.12 records milestone 7 (filter, settings, recent files, open-twice warning); v0.13 records
 > milestone 8 (tasks: §4.9, UI-3, §10.1, Q17–Q21); v0.14 records
 > phase 1 of the 2026-12 upgrade (FR-3.7, FR-8.6, FR-9.5, FR-9.10, UI-4, UI-7, UI-8, Q21);
-> v0.15 records phase 2 (FR-5.8, FR-9.11, Q22).
+> v0.15 records phase 2 (FR-5.8, FR-9.11, Q22);
+> v0.16 records phase 3 (FR-6.3, FR-9.2, §10.1 schema v4).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -66,7 +67,7 @@ The app provides two primary interfaces that always stay in sync:
 | **Log entry** | A timestamped markdown section of the investigation under a bone (findings, evidence, analysis). Read in order, entries can also serve as a progress history. |
 | **Attachment** | An image or file referenced by a log entry, stored inside the project file. |
 | **Task** | An action item with a stable id, a state, optional assignee, due date and critical flag. Links to zero or more bones (§4.9). |
-| **Task state** | A configurable state of a task (To do, In progress, Blocked, Done, …), drawn as the task's checkbox symbol. |
+| **Task state** | A configurable state of a task (To do, In progress, Blocked, Done, …), drawn as the task's checkbox icon. |
 
 ## 4. Functional Requirements
 
@@ -145,7 +146,7 @@ The app provides two primary interfaces that always stay in sync:
 ### 4.6 Tracking and timestamps
 - **FR-6.1** All entities (project, bone, level, status, log entry, attachment) carry `created_at` and `updated_at`.
 - **FR-6.2** Timestamps are stored in UTC (ISO-8601) and displayed in local time.
-- **FR-6.3** An append-only `history` table records major actions (create, update, delete, move, level change) with timestamp, entity, and before/after values. This powers the audit trail and can power undo across sessions later.
+- **FR-6.3** An append-only `history` table records major actions (create, update, delete, move, level change) with timestamp, entity, and before/after values. This powers the audit trail and can power undo across sessions later. Rows also record whether they came from an edit, an undo or a redo (unknown for rows from before schema v4).
 - **FR-6.4 User identity stamps.** All entities also carry `created_by` and `updated_by`, and each `history` row records who made the change. Log entries show their author and, if different, the last editor.
 - **FR-6.5** The current user's display name comes from Settings. On first run it defaults to the Windows account name (`getpass.getuser()`), and can be changed. No login or authentication: the identity is a label, not a security control.
 - **FR-6.6** Users are stored in a small `user` table inside the project file, so stamps stay readable when the file is opened on another machine or by another person.
@@ -176,8 +177,10 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   notes (plain text), state, assignee (free text), due date (date only), critical flag, plus
   timestamp and user stamps. It links to **zero or more** bones, categories included.
 - **FR-9.2** Task states are configurable in the Levels & statuses dialog (tab *Task states*):
-  name, color, symbol (the checkbox glyph), role, default, order. Defaults: To do ☐, In
-  progress ◐, Blocked ⊘, Done ☑. At least one state must have the *done* role.
+  name, color, icon, role, default, order. The icon is one of 13 that ship with fishy
+  (`fishy/resources/`), drawn in the state's color, or *Text symbol* for a glyph of your own.
+  Defaults: To do (empty box), In progress (half circle), Blocked (exclamation mark, solid),
+  Done (checked box). At least one state must have the *done* role.
 - **FR-9.3** A task is *open* unless its state's role is done; *overdue* when open and its due
   date is before today's local date.
 - **FR-9.4** Checkbox interaction everywhere: click toggles open ↔ done (first done state /
@@ -443,6 +446,11 @@ above in these deliberate ways:
   `[[task:N]]`, and `[[task:new]]` / `[[task:new:x]]` for checkbox lines waiting to become
   tasks on save (`fishy/task_markup.py`). The show-done toggle is an app setting
   (`tasks/show_done`).
+- **Task icons (2026-12 phase 3, schema v4):** `004_task_icons.sql` adds `task_state.icon`, a name
+  from `fishy/task_icons.py`. States on the four default symbols get the matching icon; others keep
+  their symbol, which is also the fallback for a name this version doesn't know. It also adds
+  `history.via` (`edit`, `undo` or `redo`) and clears pins left on childless bones. `theme.py` draws
+  the SVG files, replaces their color, and keeps ready-made sizes for 100–200% display scaling.
 
 ## 11. Decisions
 

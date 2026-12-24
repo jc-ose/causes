@@ -173,7 +173,7 @@ class TaskTableModel(QAbstractTableModel):
             if col is TaskCol.UPDATED:
                 return task.updated_at
         if role == Qt.ItemDataRole.DecorationRole and col is TaskCol.STATE and st:
-            return theme.glyph_icon(st.symbol, st.color, 20)
+            return theme.state_icon(st)
         if role == Qt.ItemDataRole.ForegroundRole:
             if col is TaskCol.STATE and st:
                 return QBrush(QColor(st.color))

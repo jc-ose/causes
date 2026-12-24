@@ -84,7 +84,7 @@ def _status(r: sqlite3.Row) -> Status:
 def _task_state(r: sqlite3.Row) -> TaskState:
     return TaskState(id=r["id"], name=r["name"], color=r["color"], symbol=r["symbol"],
                      role=StatusRole(r["role"]), sort_order=r["sort_order"],
-                     is_default=bool(r["is_default"]))
+                     is_default=bool(r["is_default"]), icon=r["icon"])
 
 
 def _task(r: sqlite3.Row, bone_ids: list[int]) -> Task:
@@ -108,7 +108,7 @@ class Repository:
     LEGEND_POSITIONS = ("bottom-left", "bottom-right", "right")
     LEVEL_FIELDS = {"name", "color", "definition", "eliminated"}
     STATUS_FIELDS = {"name", "color", "role", "icon"}
-    TASK_STATE_FIELDS = {"name", "color", "symbol", "role"}
+    TASK_STATE_FIELDS = {"name", "color", "symbol", "role", "icon"}
     TASK_FIELDS = {"title", "notes", "state_id", "assignee", "due_date", "critical"}
 
     def __init__(self, conn: sqlite3.Connection, path: Path | None = None) -> None:
@@ -116,6 +116,7 @@ class Repository:
         self.path = path
         self.user_id: int | None = None
         self._tx_depth = 0
+        self._via = "edit"
 
     # ===================================================================== #
     # Opening / creating
@@ -212,8 +213,18 @@ class Repository:
 
         self.conn.execute(
             "INSERT INTO history (at, user_id, action, entity, entity_id, before_json, "
-            "after_json) VALUES (?,?,?,?,?,?,?)",
-            (now_utc(), self.user_id, action, entity, entity_id, dump(before), dump(after)))
+            "after_json, via) VALUES (?,?,?,?,?,?,?,?)",
+            (now_utc(), self.user_id, action, entity, entity_id, dump(before), dump(after),
+             self._via))
+
+    @contextmanager
+    def recording_as(self, via: str) -> Iterator[None]:
+        """Mark history rows written inside as an 'undo' or 'redo', not an 'edit'."""
+        before, self._via = self._via, via
+        try:
+            yield
+        finally:
+            self._via = before
 
     def history(self, limit: int = 100) -> list[dict[str, Any]]:
         rows = self.conn.execute(
@@ -340,9 +351,10 @@ class Repository:
         return r["id"]
 
     def add_task_state(self, name: str, color: str, symbol: str,
-                       role: StatusRole = StatusRole.ACTIVE, index: int | None = None) -> int:
+                       role: StatusRole = StatusRole.ACTIVE, index: int | None = None,
+                       icon: str | None = None) -> int:
         return self._add_choice("task_state", index, dict(
-            name=name, color=color, symbol=symbol, role=StatusRole(role).value))
+            name=name, color=color, symbol=symbol, role=StatusRole(role).value, icon=icon))
 
     def update_task_state(self, state_id: int, **fields: Any) -> dict[str, Any]:
         self._check_fields(fields, self.TASK_STATE_FIELDS)

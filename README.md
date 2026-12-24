@@ -24,9 +24,11 @@ See [requirements.md](requirements.md) for the full specification.
   rest); light and dark themes; a Settings dialog (your name, theme, new-project defaults);
   recent projects; and a warning when a project is already open somewhere else.
 - **Milestone 8, tasks: done.** Action items as real records: configurable task states with
-  their own checkbox symbols, links to any number of bones, `[[task:N]]` references in entries,
+  their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **December 2026 upgrade, phase 3: done.** Task states are drawn with icons. Adds schema v4
+  (older files upgrade with a backup, and older versions of fishy can't open them afterwards).
 - **December 2026 upgrade, phase 2: done.** Changing a level or closing a task offers a
   pre-filled evidence entry.
 - **December 2026 upgrade, phase 1: done.** Fixes to the Definitions dialog, leftover pins and
@@ -132,7 +134,7 @@ sub-causes' tasks, as categories do.
 filter by text, assignee, critical, overdue or unlinked, and **Export CSV…** (the rows shown).
 When you close a task, the offer to record evidence also shows in the window's bottom row.
 **Export ▾ → Export tasks (CSV)…** exports all of them. Deleting a bone keeps its tasks, unlinked.
-Task states (names, colors, checkbox symbols, which ones count as done) are edited on the
+Task states (names, colors, checkbox icons, which ones count as done) are edited on the
 **Task states** tab of **Levels & statuses…**.
 
 ### Levels, statuses and the legend
@@ -208,7 +210,8 @@ fishy/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
   storage/
-    schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3)
+    schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
+                       #   004_task_icons.sql (v4)
     db.py              # connect, migrate (with backup), integrity checks
     repository.py      # the only code that touches SQL; transactions, stamps, history
   document.py          # ProjectDocument: the single mutation path; undo commands
@@ -228,6 +231,8 @@ fishy/
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
   markdown_render.py   # Markdown -> HTML (tables, task lists, Pygments, bone/task links); no Qt
   evidence_offer.py    # pre-filled entries for level changes and closed tasks; no Qt
+  task_icons.py        # the icons a task state can use; no Qt
+  resources/           # the icon files, with their sources and licenses in CREDITS.md
   task_markup.py       # "Convert to task": checkbox lines -> pending -> [[task:N]]; no Qt
   theme.py             # light/dark palettes + stylesheet; follows the OS setting
   filtering.py         # filter rules (text / level / status), no Qt
@@ -243,7 +248,7 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 314 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 357 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

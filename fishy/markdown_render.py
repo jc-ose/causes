@@ -12,7 +12,7 @@ Two fishy-specific link forms:
 * ``[[bone:12]]`` — a cross-reference to a bone by its stable id (FR-1.3).
   Rendered with the bone's *current* number and title, so it stays correct
   when bones are renumbered.
-* ``[[task:14]]`` — a task by its stable id: its state symbol (a
+* ``[[task:14]]`` — a task by its stable id: its state icon or symbol (a
   ``fishy-task-toggle:`` link, in the state's color) and its current title (a
   ``fishy-task:`` link, struck through when done). ``[[task:new]]`` /
   ``[[task:new:x]]`` mark a checkbox line waiting to become a task when its entry
@@ -37,11 +37,15 @@ from pygments.lexers import get_lexer_by_name
 from pygments.lexers.special import TextLexer
 from pygments.util import ClassNotFound
 
+from fishy.task_icons import is_icon
+
 ATTACHMENT_SCHEME = "attachment"
 BONE_SCHEME = "fishy-bone"
 BONE_REF = re.compile(r"\[\[bone:(\d+)\]\]")
 TASK_SCHEME = "fishy-task"
 TASK_TOGGLE_SCHEME = "fishy-task-toggle"
+TASK_ICON_SCHEME = "fishy-task-icon"
+TASK_ICON_PX = 18
 TASK_REF = re.compile(r"\[\[task:(\d+)\]\]")
 _TASK_TOKEN = re.compile(r"\[\[task:(?:(\d+)|new(:x)?)\]\]")
 ATTACHMENT_REF = re.compile(r"!\[([^\]]*)\]\(attachment:(\d+)\)")
@@ -98,8 +102,11 @@ class TaskInfo:
     color: str
     title: str
     done: bool
+    icon: str | None = None  # drawn instead of the symbol when it's one of ours
 
 
+# What `[[task:new]]` and `[[task:new:x]]` show when no project says otherwise.
+PENDING_STATES = (TaskInfo("☐", "#888888", "", False), TaskInfo("☑", "#888888", "", True))
 TaskLabel = Callable[[int], TaskInfo | None]  # task id -> info (None if deleted)
 
 _formatters: dict[str, HtmlFormatter] = {}
@@ -159,11 +166,21 @@ def _task_ref_rule(state, silent: bool) -> bool:
     return True
 
 
+def _state_mark(info: TaskInfo) -> str:
+    if not is_icon(info.icon):
+        return html.escape(info.symbol)
+    src = f"{TASK_ICON_SCHEME}:{info.icon}/{info.color.lstrip('#')}"
+    return (f'<img src="{html.escape(src)}" width="{TASK_ICON_PX}" height="{TASK_ICON_PX}" '
+            f'alt="{html.escape(info.symbol)}" '
+            f'style="vertical-align: middle;">')
+
+
 def _render_task_ref(self, tokens, idx, options, env) -> str:
     meta = tokens[idx].meta
     if meta["id"] is None:  # pending conversion, shown in the editor preview
-        todo, done = env.get("pending_symbols", ("☐", "☑"))
-        return f'<span style="color: #888888;">(new)</span> {done if meta["checked"] else todo}'
+        todo, done = env.get("pending_states", PENDING_STATES)
+        mark = _state_mark(done if meta["checked"] else todo)
+        return f'<span style="color: #888888;">(new)</span> {mark}'
     task_id = meta["id"]
     label = env.get("task_label")
     info = label(task_id) if label else None
@@ -171,7 +188,7 @@ def _render_task_ref(self, tokens, idx, options, env) -> str:
         return f"<s>deleted task #{task_id}</s>"
     symbol = (f'<a href="{TASK_TOGGLE_SCHEME}:{task_id}" style="color: {html.escape(info.color)}; '
               f'text-decoration: none; font-size: x-large; font-weight: bold;">'
-              f'{html.escape(info.symbol)}</a>')
+              f'{_state_mark(info)}</a>')
     title = f'<a href="{TASK_SCHEME}:{task_id}">{html.escape(info.title)}</a>'
     return f"{symbol} {'<s>' + title + '</s>' if info.done else title}"
 
@@ -210,9 +227,9 @@ def expand_bone_refs(md: str, bone_label: BoneLabel | None) -> str:
 
 def render(md: str, bone_label: BoneLabel | None = None, dark: bool = False,
            task_label: TaskLabel | None = None,
-           pending_symbols: tuple[str, str] = ("☐", "☑")) -> str:
+           pending_states: tuple[TaskInfo, TaskInfo] = PENDING_STATES) -> str:
     """Render entry markdown to QTextBrowser-friendly HTML."""
-    env = {"dark": dark, "task_label": task_label, "pending_symbols": pending_symbols}
+    env = {"dark": dark, "task_label": task_label, "pending_states": pending_states}
     out = _parser.render(expand_bone_refs(md or "", bone_label), env)
     out = _CHECKBOX.sub(lambda m: "☑ " if "checked" in m.group(0) else "☐ ", out)
     # The checkbox replaces the bullet in task lists.

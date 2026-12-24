@@ -183,9 +183,9 @@ class MainWindow(QMainWindow):
         self.export_actions = [self.export_act, self.copy_image_act, self.outline_act,
                                self.copy_outline_act, self.json_act, self.tasks_csv_act]
         bar.addSeparator()
-        self.undo_act = self._act("Undo", lambda: self.doc and self.doc.undo_stack.undo(),
+        self.undo_act = self._act("Undo", self._undo,
                                   "Ctrl+Z")
-        self.redo_act = self._act("Redo", lambda: self.doc and self.doc.undo_stack.redo(),
+        self.redo_act = self._act("Redo", self._redo,
                                   "Ctrl+Y")
         bar.addAction(self.undo_act)
         bar.addAction(self.redo_act)
@@ -814,6 +814,16 @@ class MainWindow(QMainWindow):
 
     def _show_error(self, msg: str) -> None:
         self.statusBar().showMessage(f"⚠ {msg}", 8000)
+
+    def _undo(self) -> None:
+        if self.doc:
+            self.details._flush()  # typed text becomes a step of its own instead of being lost
+            self.doc.undo_stack.undo()
+
+    def _redo(self) -> None:
+        if self.doc:
+            self.details._flush()
+            self.doc.undo_stack.redo()
 
     def _undo_text(self, text: str) -> None:
         self.undo_act.setToolTip(f"Undo {text} (Ctrl+Z)" if text else "Nothing to undo")

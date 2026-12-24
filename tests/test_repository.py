@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -273,19 +274,14 @@ def test_migration_makes_backup(repo, tmp_path, monkeypatch):
     r.close()
 
 
-def test_v1_files_upgrade_to_v2(tmp_path, monkeypatch):
-    """Projects made with milestones 2–3 (schema v1) open and gain display settings."""
-    v1_only = [m for m in db._migrations() if m[0] == 1]
-    monkeypatch.setattr(db, "_migrations", lambda: v1_only)
-    old = Repository.create(tmp_path / "old.fishy", "Old", "Problem")
-    old.add_bone(old.bones()[0].id, "kept")
-    old.close()
-    monkeypatch.undo()
+def test_v1_files_gain_display_settings(tmp_path):
+    """Projects made with milestones 2–3 (schema v1) open in the current version."""
+    shutil.copy(Path(__file__).parent / "data" / "v1.fishy", tmp_path / "old.fishy")
     r = Repository.open(tmp_path / "old.fishy")
     assert db.schema_version(r.conn) == db.latest_version()
     p = r.project()
     assert p.show_legend and p.show_status and p.legend_position == "bottom-left"
-    assert any(b.title == "kept" for b in r.bones())
+    assert any(b.title == "Old cause" for b in r.bones())
     assert (tmp_path / "old.fishy.bak-v1").exists()
     r.close()
 

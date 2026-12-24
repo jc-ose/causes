@@ -70,7 +70,7 @@ def test_view_toggle_link(qtbot, doc_with_cause):
     assert "x" in view.toPlainText()
     view._link_clicked(QUrl(f"fishy-task-toggle:{t}"))
     assert doc.is_task_done(t)
-    assert "☑" in view.toPlainText()  # re-rendered on tasksChanged
+    assert "check-square-fill" in view.toHtml()  # re-rendered on tasksChanged
 
 
 def test_view_title_link_emits_task_clicked(qtbot, doc_with_cause):
@@ -87,7 +87,7 @@ def test_state_menu_lists_states(qtbot, doc_with_cause):
     doc, _ = doc_with_cause
     t = doc.add_task("x")
     m = state_menu(doc, t, None)
-    assert [a.text() for a in m.actions()][:2] == ["☐  To do", "◐  In progress"]
+    assert [a.text() for a in m.actions()][:2] == ["To do  (current)", "In progress"]
     assert m.actions()[0].isChecked()
     m.actions()[2].trigger()
     assert doc.tasks[t].state_id == doc.ordered_task_states()[2].id

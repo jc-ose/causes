@@ -201,19 +201,23 @@ class ProjectDocument(QObject):
     def _run(self, text: str, do: Callable[[], Any], undo: Callable[[], Any]) -> bool:
         """Perform `do` now; on success push an undoable command."""
         try:
-            do()
+            # Said outright: an open editor can save its text in the middle of an undo.
+            with self.repo.recording_as("edit"):
+                do()
         except (RuleError, KeyError, ValueError) as exc:
             self.error.emit(str(exc) if not isinstance(exc, KeyError) else "Item not found.")
             return False
         edit = self._last_edit = _Edit()
 
         def redo_edit() -> None:
-            do()
+            with self.repo.recording_as("redo"):
+                do()
             edit.undone = False
             self._check_offer()
 
         def undo_edit() -> None:
-            undo()
+            with self.repo.recording_as("undo"):
+                undo()
             edit.undone = True
             self._check_offer()
 
@@ -876,14 +880,15 @@ class ProjectDocument(QObject):
     # ----- task states ---------------------------------------------------- #
 
     def add_task_state(self, name: str, color: str, symbol: str,
-                       role: StatusRole = StatusRole.ACTIVE, index: int | None = None) -> bool:
+                       role: StatusRole = StatusRole.ACTIVE, index: int | None = None,
+                       icon: str | None = None) -> bool:
         state: dict[str, Any] = {}
 
         def do() -> int:
             if "snap" in state:
                 self.repo.restore_choice(state["snap"])
                 return state["id"]
-            state["id"] = self.repo.add_task_state(name, color, symbol, role, index)
+            state["id"] = self.repo.add_task_state(name, color, symbol, role, index, icon)
             return state["id"]
 
         def undo(state_id: int) -> None:

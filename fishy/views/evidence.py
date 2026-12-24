@@ -53,7 +53,7 @@ from fishy.task_markup import convert_checkboxes
 from fishy.views.markdown_view import MarkdownView
 from fishy.views.tasks import (
     open_task_editor,
-    pending_symbols,
+    pending_states,
     pick_task,
     state_menu,
     task_info_fn,
@@ -90,7 +90,7 @@ def make_markdown_view(doc: ProjectDocument, auto_height: bool = False, parent=N
     view.load_attachment = attachment_loader(doc)
     view.bone_label = bone_label_fn(doc)
     view.task_label = task_info_fn(doc)
-    view.pending_symbols = pending_symbols(doc)
+    view.pending_states = pending_states(doc)
     view.imageClicked.connect(lambda att: ImageViewer(doc, att, view.window()).exec())
     view.taskToggled.connect(lambda t: t in doc.tasks and doc.toggle_task(t))
     view.taskMenuRequested.connect(

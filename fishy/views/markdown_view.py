@@ -12,21 +12,33 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QDesktopServices, QImage, QTextDocument
+from PySide6.QtCore import QMimeData, QPoint, QSize, Qt, QUrl, Signal
+from PySide6.QtGui import (
+    QDesktopServices,
+    QImage,
+    QTextCharFormat,
+    QTextCursor,
+    QTextDocument,
+    QTextFormat,
+)
 from PySide6.QtWidgets import QFrame, QSizePolicy, QTextBrowser
 
 from fishy import theme
 from fishy.markdown_render import (
     ATTACHMENT_SCHEME,
     BONE_SCHEME,
+    PENDING_STATES,
+    TASK_ICON_PX,
+    TASK_ICON_SCHEME,
     TASK_SCHEME,
     TASK_TOGGLE_SCHEME,
     BoneLabel,
+    TaskInfo,
     TaskLabel,
     render,
     stylesheet,
 )
+from fishy.task_icons import is_icon
 
 AttachmentLoader = Callable[[int], bytes | None]
 MAX_PREVIEW_WIDTH = 560
@@ -44,7 +56,7 @@ class MarkdownView(QTextBrowser):
         self.load_attachment: AttachmentLoader | None = None
         self.bone_label: BoneLabel | None = None
         self.task_label: TaskLabel | None = None
-        self.pending_symbols: tuple[str, str] = ("☐", "☑")
+        self.pending_states: tuple[TaskInfo, TaskInfo] = PENDING_STATES
         self.auto_height = auto_height
         self._markdown = ""
         self.setOpenLinks(False)
@@ -70,7 +82,7 @@ class MarkdownView(QTextBrowser):
         dark = theme.current().dark
         self.document().setDefaultStyleSheet(stylesheet(dark))
         self.setHtml(render(self._markdown, self.bone_label, dark, self.task_label,
-                            self.pending_symbols))
+                            self.pending_states))
         self._fit_height()
 
     def rerender(self, *_args) -> None:
@@ -95,7 +107,38 @@ class MarkdownView(QTextBrowser):
             if image is not None:
                 return image
             return _missing_image()
+        if kind == QTextDocument.ResourceType.ImageResource.value and \
+                url.scheme() == TASK_ICON_SCHEME:
+            name, _, color = url.path().partition("/")
+            if is_icon(name):
+                px = round(TASK_ICON_PX * self.devicePixelRatioF())
+                return theme.task_icon_image(name, f"#{color}", px)
         return super().loadResource(kind, url)
+
+    def createMimeDataFromSelection(self) -> QMimeData:
+        """Copy task icons as their text symbols: other programs can't load the icons."""
+        copied = QTextDocument()
+        QTextCursor(copied).insertFragment(self.textCursor().selection())
+        spots = []
+        block = copied.begin()
+        while block.isValid():
+            for it in block:
+                fmt = it.fragment().charFormat().toImageFormat()
+                if fmt.isValid() and fmt.name().startswith(f"{TASK_ICON_SCHEME}:"):
+                    spots.append((it.fragment().position(), it.fragment().length(),
+                                  fmt.property(QTextFormat.Property.ImageAltText) or "☐"))
+            block = block.next()
+        if not spots:
+            return super().createMimeDataFromSelection()
+        for position, length, symbol in reversed(spots):
+            cursor = QTextCursor(copied)
+            cursor.setPosition(position)
+            cursor.setPosition(position + length, QTextCursor.MoveMode.KeepAnchor)
+            cursor.insertText(symbol * length, QTextCharFormat())
+        mime = QMimeData()
+        mime.setText(copied.toPlainText())
+        mime.setHtml(copied.toHtml())
+        return mime
 
     def _load_image(self, url: QUrl) -> QImage | None:
         if self.load_attachment is None:

@@ -11,7 +11,16 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QSettings, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QFont, QKeySequence, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QBrush,
+    QColor,
+    QFont,
+    QIcon,
+    QKeySequence,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -43,6 +52,7 @@ from PySide6.QtWidgets import (
 
 from fishy import theme
 from fishy.document import ProjectDocument
+from fishy.domain import TaskState
 from fishy.domain.tasks import default_state_id, done_state_id
 from fishy.markdown_render import TaskInfo, TaskLabel, summary_line
 from fishy.models.bone_tree_model import local_time
@@ -57,16 +67,22 @@ def task_info_fn(doc: ProjectDocument) -> TaskLabel:
         if task is None:
             return None
         st = doc.task_states.get(task.state_id)
-        return TaskInfo(st.symbol if st else "☐", st.color if st else "#888888", task.title,
-                        doc.is_task_done(task_id))
+        return _task_info(st, task.title, doc.is_task_done(task_id))
 
     return info
 
 
-def pending_symbols(doc: ProjectDocument) -> tuple[str, str]:
-    """Symbols for an unsaved ``[[task:new]]`` / ``[[task:new:x]]`` in the preview."""
+def _task_info(state: TaskState | None, title: str, done: bool) -> TaskInfo:
+    if state is None:
+        return TaskInfo("☐", "#888888", title, done)
+    return TaskInfo(state.symbol, state.color, title, done, state.icon)
+
+
+def pending_states(doc: ProjectDocument) -> tuple[TaskInfo, TaskInfo]:
+    """How an unsaved ``[[task:new]]`` / ``[[task:new:x]]`` looks in the preview."""
     states = doc.task_states
-    return (states[default_state_id(states)].symbol, states[done_state_id(states)].symbol)
+    return (_task_info(states[default_state_id(states)], "", False),
+            _task_info(states[done_state_id(states)], "", True))
 
 
 def state_menu(doc: ProjectDocument, task_id: int, parent: QWidget | None,
@@ -77,7 +93,8 @@ def state_menu(doc: ProjectDocument, task_id: int, parent: QWidget | None,
     group = QActionGroup(menu)
     current = doc.tasks[task_id].state_id
     for st in doc.ordered_task_states():
-        act = QAction(f"{st.symbol}  {st.name}", menu, checkable=True)
+        act = QAction(theme.state_icon(st, 18),
+                      st.name + ("  (current)" if st.id == current else ""), menu, checkable=True)
         act.setChecked(st.id == current)
         act.triggered.connect(
             lambda _=False, sid=st.id: doc.set_task_state(task_id, sid, from_bone))
@@ -88,14 +105,13 @@ def state_menu(doc: ProjectDocument, task_id: int, parent: QWidget | None,
 
 def task_label_text(doc: ProjectDocument, task_id: int) -> str:
     task = doc.tasks[task_id]
-    st = doc.task_states.get(task.state_id)
-    return f"{st.symbol if st else '☐'}  #{task_id}  {task.title}"
+    return f"#{task_id}  {task.title}"
 
 
 class _PickerDialog(QDialog):
     """A filterable list of choices; returns the chosen item's data."""
 
-    def __init__(self, title: str, items: list[tuple[str, int]], parent=None) -> None:
+    def __init__(self, title: str, items: list[tuple[str, int, QIcon]], parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
         self.resize(460, 420)
@@ -105,8 +121,8 @@ class _PickerDialog(QDialog):
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
         self.list = QListWidget()
-        for text, data in items:
-            item = QListWidgetItem(text)
+        for text, data, icon in items:
+            item = QListWidgetItem(icon, text)
             item.setData(Qt.ItemDataRole.UserRole, data)
             self.list.addItem(item)
         if self.list.count():
@@ -144,7 +160,8 @@ def pick_task(doc: ProjectDocument, parent: QWidget | None, exclude: set[int] = 
     """Let the user choose a task (`first` ids listed first); None if cancelled."""
     first = [t for t in first if t in doc.tasks and t not in exclude]
     rest = [t for t in sorted(doc.tasks) if t not in exclude and t not in first]
-    items = [(task_label_text(doc, t), t) for t in first + rest]
+    items = [(task_label_text(doc, t), t,
+              theme.state_icon(doc.task_states.get(doc.tasks[t].state_id))) for t in first + rest]
     if not items:
         return None
     dlg = _PickerDialog("Choose a task", items, parent)
@@ -267,7 +284,7 @@ class TaskEditor(QDialog):
             self.title.setText(task.title)
         self.state.clear()
         for st in self.doc.ordered_task_states():
-            self.state.addItem(theme.glyph_icon(st.symbol, st.color, 18), st.name, st.id)
+            self.state.addItem(theme.state_icon(st, 18), st.name, st.id)
         self.state.setCurrentIndex(self.state.findData(task.state_id))
         self.assignee.clear()
         self.assignee.addItems(self.doc.assignees())
@@ -593,8 +610,7 @@ class BoneTasksSection(QWidget):
         item = QTreeWidgetItem(["", task.title, task.assignee or "—",
                                 task.due_date or "", "⚑" if task.critical else ""])
         item.setData(self.COL_SYMBOL, Qt.ItemDataRole.UserRole, task_id)
-        item.setIcon(self.COL_SYMBOL, theme.glyph_icon(st.symbol if st else "☐",
-                                                       st.color if st else MUTED_COLOR, 20))
+        item.setIcon(self.COL_SYMBOL, theme.state_icon(st))
         item.setToolTip(self.COL_SYMBOL, f"{st.name if st else ''} — click to toggle, "
                         "right-click for all states")
         item.setToolTip(self.COL_TITLE, task.notes or task.title)

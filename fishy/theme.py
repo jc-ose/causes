@@ -19,10 +19,15 @@ like paper, so it always matches exports and the level colors keep their meaning
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 
-from PySide6.QtCore import QObject, QSettings, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtCore import QByteArray, QObject, QRectF, QSettings, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPalette, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
+
+from fishy import task_icons
+from fishy.domain import TaskState
 
 MODES = ("system", "light", "dark")
 SETTINGS_KEY = "appearance/theme"
@@ -103,30 +108,78 @@ QToolTip {{ color: {t.text}; background: {t.tooltip_base}; border: 1px solid {t.
 """
 
 
-_glyph_cache: dict[tuple[str, str, int], QIcon] = {}
+# 16, 18, 20 and 24 px at 100-200% display scaling, so nothing is resized and blurred.
+ICON_PIXELS = (16, 18, 20, 22, 23, 24, 25, 27, 28, 30, 31, 32, 35, 36, 40, 42, 48, 64)
+SELECTED_ICON_COLOR = "#ffffff"  # the text color of a selected row, in both themes
 
 
+@lru_cache(maxsize=128)
 def glyph_icon(symbol: str, color: str, px: int = 20) -> QIcon:
     """A task-state symbol drawn as a bold, colored icon (sharp on HiDPI screens)."""
-    key = (symbol, color, px)
-    icon = _glyph_cache.get(key)
-    if icon is None:
-        scale = 2  # draw at 2x and let Qt scale down for crisp edges
-        pix = QPixmap(px * scale, px * scale)
-        pix.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pix)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        font = QFont()
-        font.setPixelSize(round(px * scale * 0.95))
-        font.setBold(True)
-        painter.setFont(font)
-        painter.setPen(QColor(color))
-        painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, symbol)
-        painter.end()
-        pix.setDevicePixelRatio(scale)
-        icon = _glyph_cache[key] = QIcon(pix)
+    icon = QIcon(_glyph_pixmap(symbol, color, px))
+    icon.addPixmap(_glyph_pixmap(symbol, SELECTED_ICON_COLOR, px), QIcon.Mode.Selected)
     return icon
+
+
+def _glyph_pixmap(symbol: str, color: str, px: int) -> QPixmap:
+    scale = 2  # draw at 2x and let Qt scale down for crisp edges
+    pix = QPixmap(px * scale, px * scale)
+    pix.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    font = QFont()
+    font.setPixelSize(round(px * scale * 0.95))
+    font.setBold(True)
+    painter.setFont(font)
+    painter.setPen(QColor(color))
+    painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, symbol)
+    painter.end()
+    pix.setDevicePixelRatio(scale)
+    return pix
+
+
+@lru_cache(maxsize=128)
+def task_icon(name: str, color: str) -> QIcon:
+    """An icon from `task_icons`, in one color and at every size the app shows."""
+    icon = QIcon()
+    for px in ICON_PIXELS:
+        icon.addPixmap(QPixmap.fromImage(task_icon_image(name, color, px)))
+        icon.addPixmap(QPixmap.fromImage(task_icon_image(name, SELECTED_ICON_COLOR, px)),
+                       QIcon.Mode.Selected)
+    return icon
+
+
+def task_icon_image(name: str, color: str, px: int) -> QImage:
+    image = QImage(_task_icon_shape(name, px))
+    painter = QPainter(image)
+    # The files are black: keep their shape, replace the color.
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(image.rect(), QColor(color))
+    painter.end()
+    return image
+
+
+@lru_cache(maxsize=512)
+def _task_icon_shape(name: str, px: int) -> QImage:
+    image = QImage(px, px, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    renderer = QSvgRenderer(QByteArray(task_icons.svg(name)))
+    inset = px / 24 if name in task_icons.OVERSIZED else 0
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    renderer.render(painter, QRectF(image.rect()).adjusted(inset, inset, -inset, -inset))
+    painter.end()
+    return image
+
+
+def state_icon(state: TaskState | None, px: int = 20) -> QIcon:
+    """How a task state is drawn: its icon, or its text symbol if it has none."""
+    if state is None:
+        return glyph_icon("☐", "#888888", px)
+    if task_icons.is_icon(state.icon):
+        return task_icon(state.icon, state.color)
+    return glyph_icon(state.symbol, state.color, px)
 
 
 def mark(widget: QWidget, **props: bool) -> QWidget:

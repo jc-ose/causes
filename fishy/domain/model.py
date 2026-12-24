@@ -72,10 +72,11 @@ class TaskState:
     id: int
     name: str
     color: str
-    symbol: str  # one glyph drawn as the checkbox
+    symbol: str  # one glyph drawn as the checkbox when there's no icon
     role: StatusRole = StatusRole.NOT_STARTED
     sort_order: int = 0
     is_default: bool = False
+    icon: str | None = None  # a name from fishy/task_icons.py
 
 
 @dataclass
