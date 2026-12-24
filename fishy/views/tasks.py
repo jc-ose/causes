@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QStackedWidget,
     QStyledItemDelegate,
     QTableView,
     QToolButton,
@@ -68,15 +69,18 @@ def pending_symbols(doc: ProjectDocument) -> tuple[str, str]:
     return (states[default_state_id(states)].symbol, states[done_state_id(states)].symbol)
 
 
-def state_menu(doc: ProjectDocument, task_id: int, parent: QWidget | None) -> QMenu:
-    """Every task state, current one checked; choosing one sets it (spec §4.4)."""
+def state_menu(doc: ProjectDocument, task_id: int, parent: QWidget | None,
+               from_bone: int | None = None) -> QMenu:
+    """Every task state, current one checked; choosing one sets it (spec §4.4).
+    `from_bone`: see `ProjectDocument.set_task_state`."""
     menu = QMenu(parent)
     group = QActionGroup(menu)
     current = doc.tasks[task_id].state_id
     for st in doc.ordered_task_states():
         act = QAction(f"{st.symbol}  {st.name}", menu, checkable=True)
         act.setChecked(st.id == current)
-        act.triggered.connect(lambda _=False, sid=st.id: doc.set_task_state(task_id, sid))
+        act.triggered.connect(
+            lambda _=False, sid=st.id: doc.set_task_state(task_id, sid, from_bone))
         group.addAction(act)
         menu.addAction(act)
     return menu
@@ -644,7 +648,7 @@ class BoneTasksSection(QWidget):
     def _clicked(self, item: QTreeWidgetItem, column: int) -> None:
         task_id = self._task_at(item)
         if task_id is not None and column == self.COL_SYMBOL:
-            self.doc.toggle_task(task_id)
+            self.doc.toggle_task(task_id, self.bone_id)
 
     def _double_clicked(self, item: QTreeWidgetItem, column: int) -> None:
         task_id = self._task_at(item)
@@ -658,7 +662,10 @@ class BoneTasksSection(QWidget):
     def cycle_current(self) -> None:
         task_id = self._current()
         if task_id is not None:
-            self.doc.cycle_task(task_id)
+            self.doc.cycle_task(task_id, self.bone_id)
+
+    def state_menu_for(self, task_id: int, parent: QWidget | None = None) -> QMenu:
+        return state_menu(self.doc, task_id, parent or self, self.bone_id)
 
     def unlink_current(self) -> None:
         task_id = self._current()
@@ -688,7 +695,7 @@ class BoneTasksSection(QWidget):
         self.list.setCurrentItem(item)
         menu = QMenu(self)
         menu.addAction("Edit…", lambda: self._open(task_id))
-        states = state_menu(self.doc, task_id, menu)
+        states = self.state_menu_for(task_id, menu)
         states.setTitle("State")
         menu.addMenu(states)
         if self.bone_id in self.doc.tasks[task_id].bone_ids:
@@ -751,6 +758,7 @@ class TasksWindow(QDialog):
 
     def __init__(self, doc: ProjectDocument, parent=None) -> None:
         from fishy.models.task_table_model import TaskCol, TaskFilterProxy, TaskTableModel
+        from fishy.views.evidence_bar import EvidenceBar  # it imports this module
 
         super().__init__(parent)
         self.doc = doc
@@ -813,11 +821,20 @@ class TasksWindow(QDialog):
         bottom = QHBoxLayout()
         self.summary = QLabel()
         bottom.addWidget(self.summary)
-        bottom.addStretch(1)
-        hint = QLabel("Click a checkbox to toggle · right-click for all states · "
+        bottom.addSpacing(16)
+        self.hint = QLabel("Click a checkbox to toggle · right-click for all states · "
                       "double-click to edit")
-        theme.mark(hint, muted=True)
-        bottom.addWidget(hint)
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        theme.mark(self.hint, muted=True)
+        # The offer takes the hint's place, so showing it never moves the table.
+        self.offer_bar = EvidenceBar(one_line=True)
+        self.offer_bar.set_document(doc)
+        self.message_stack = QStackedWidget()
+        self.message_stack.addWidget(self.hint)
+        self.message_stack.addWidget(self.offer_bar)
+        doc.evidenceOfferChanged.connect(self._show_offer)
+        self._show_offer()
+        bottom.addWidget(self.message_stack, 1)
         self.new_btn = QPushButton("+ New task")
         self.new_btn.clicked.connect(self.new_task)
         self.export_btn = QPushButton("Export CSV…")
@@ -856,6 +873,10 @@ class TasksWindow(QDialog):
         i = self.assignee_filter.findData(current)
         self.assignee_filter.setCurrentIndex(max(0, i))
         self.assignee_filter.blockSignals(False)
+
+    def _show_offer(self) -> None:
+        self.message_stack.setCurrentWidget(
+            self.offer_bar if self.doc.evidence_offer else self.hint)
 
     # ----- actions -------------------------------------------------------- #
 

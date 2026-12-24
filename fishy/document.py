@@ -54,6 +54,7 @@ from fishy.domain.tasks import (
     toggle_target,
 )
 from fishy.domain.tasks import task_groups as _task_groups
+from fishy.evidence_offer import EvidenceOffer, level_offer, task_offer
 from fishy.layout import LayoutNode
 from fishy.markdown_render import task_ids
 from fishy.storage import Repository
@@ -61,6 +62,13 @@ from fishy.storage.repository import RuleError
 from fishy.task_markup import finalize_pending, pending_tasks
 
 NEUTRAL_CATEGORY_COLOR = "#37474f"
+
+
+class _Edit:
+    """Whether one edit is currently undone. (Undo-stack positions can't tell: they stop
+    growing at the undo limit.)"""
+
+    undone = False
 
 
 class _Command(QUndoCommand):
@@ -87,6 +95,7 @@ class ProjectDocument(QObject):
     choicesChanged = Signal()  # levels or statuses
     logChanged = Signal(int)  # bone id whose evidence log changed
     tasksChanged = Signal()  # any task, task link or task state changed
+    evidenceOfferChanged = Signal()  # `evidence_offer` appeared, was replaced or cleared
     error = Signal(str)
 
     def __init__(self, repo: Repository, parent: QObject | None = None) -> None:
@@ -98,6 +107,8 @@ class ProjectDocument(QObject):
         self.undo_stack.setUndoLimit(500)
         self.today: Callable[[], date] = date.today  # injectable for tests (overdue)
         self.task_rollup = False  # parent causes count their sub-causes' tasks
+        self.evidence_offer: EvidenceOffer | None = None
+        self._last_edit = self._offer_edit = _Edit()
         self._reload_all()
         self.model = BoneTreeModel(self)
 
@@ -194,8 +205,65 @@ class ProjectDocument(QObject):
         except (RuleError, KeyError, ValueError) as exc:
             self.error.emit(str(exc) if not isinstance(exc, KeyError) else "Item not found.")
             return False
-        self.undo_stack.push(_Command(text, do, undo))
+        edit = self._last_edit = _Edit()
+
+        def redo_edit() -> None:
+            do()
+            edit.undone = False
+            self._check_offer()
+
+        def undo_edit() -> None:
+            undo()
+            edit.undone = True
+            self._check_offer()
+
+        self.undo_stack.push(_Command(text, redo_edit, undo_edit))
+        self._check_offer()
         return True
+
+    # ===================================================================== #
+    # Evidence offers (FR-5.8, FR-9.11)
+    # ===================================================================== #
+
+    def _set_offer(self, offer: EvidenceOffer | None) -> None:
+        self.evidence_offer, self._offer_edit = offer, self._last_edit
+        self.evidenceOfferChanged.emit()
+
+    def dismiss_evidence_offer(self) -> None:
+        if self.evidence_offer is not None:
+            self._set_offer(None)
+
+    def _offer_task_evidence(self, task_id: int, from_bone: int | None) -> None:
+        from fishy.models.bone_tree_model import local_time  # avoid import cycle
+
+        task = self.tasks[task_id]
+        linked = self.sorted_bones(task.bone_ids)
+        causes = [b for b in linked if not self.bone(b).is_category]
+        if from_bone in causes:
+            causes = [from_bone]
+        elif from_bone is not None:  # rolled up from below, or listed on a category
+            below = set(self.tree.walk(from_bone))
+            causes = [b for b in causes if b in below] or causes
+        if causes:  # categories can't hold evidence
+            self._set_offer(task_offer(task, local_time(task.updated_at), causes, linked))
+
+    def offer_causes(self) -> list[int]:
+        """The bones that can still receive the offered entry."""
+        offer = self.evidence_offer
+        if offer is None:
+            return []
+        causes = [b for b in self.sorted_bones(offer.bone_ids) if not self.bone(b).is_category]
+        if offer.task_id is None:
+            return [b for b in causes if self.effective.get(b) == offer.level_id]
+        task = self.tasks.get(offer.task_id)
+        if task is None or not self.is_task_done(task.id):
+            return []
+        return [b for b in causes if b in task.bone_ids]
+
+    def _check_offer(self) -> None:
+        """Withdraw the offer once its change is undone or no longer true."""
+        if self._offer_edit.undone or not self.offer_causes():
+            self.dismiss_evidence_offer()
 
     # ===================================================================== #
     # Project fields
@@ -285,7 +353,12 @@ class ProjectDocument(QObject):
         fields: dict[str, Any] = {"level_id": level_id}
         if self.level_is_derived(bone_id) and not self.bone(bone_id).is_category:
             fields["level_pinned"] = True
-        return self.update_bone(bone_id, f"Set level to {self.levels[level_id].name}", **fields)
+        old = self.effective_level(bone_id)
+        ok = self.update_bone(bone_id, f"Set level to {self.levels[level_id].name}", **fields)
+        new = self.effective_level(bone_id)
+        if ok and old and new and old.id != new.id:
+            self._set_offer(level_offer(old.name, new.name, bone_id, new.id))
+        return ok
 
     def set_pinned(self, bone_id: int, pinned: bool) -> bool:
         return self.update_bone(bone_id, "Pin level" if pinned else "Unpin level",
@@ -739,16 +812,23 @@ class ProjectDocument(QObject):
 
         return self._run(text, do, undo)
 
-    def set_task_state(self, task_id: int, state_id: int) -> bool:
-        return self.update_task(task_id, "Change task state", state_id=state_id)
+    def set_task_state(self, task_id: int, state_id: int,
+                       from_bone: int | None = None) -> bool:
+        """`from_bone` is the bone whose task list was used, if any: evidence offered
+        for closing the task goes there first."""
+        was_done = self.is_task_done(task_id)
+        ok = self.update_task(task_id, "Change task state", state_id=state_id)
+        if ok and not was_done and self.is_task_done(task_id):
+            self._offer_task_evidence(task_id, from_bone)
+        return ok
 
-    def toggle_task(self, task_id: int) -> bool:
+    def toggle_task(self, task_id: int, from_bone: int | None = None) -> bool:
         return self.set_task_state(task_id, toggle_target(self.tasks[task_id],
-                                                          self.task_states))
+                                                          self.task_states), from_bone)
 
-    def cycle_task(self, task_id: int) -> bool:
+    def cycle_task(self, task_id: int, from_bone: int | None = None) -> bool:
         return self.set_task_state(task_id, next_state_id(self.tasks[task_id],
-                                                          self.task_states))
+                                                          self.task_states), from_bone)
 
     def delete_task(self, task_id: int) -> bool:
         state: dict[str, Any] = {}

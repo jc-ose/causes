@@ -194,7 +194,7 @@ _CHECKBOX = re.compile(r"<input[^>]*type=\"checkbox\"[^>]*>\s?")
 
 
 def _escape_link_text(text: str) -> str:
-    return re.sub(r"([\[\]\\*_`])", r"\\\1", text)
+    return re.sub(r"([\[\]\\*_`|])", r"\\\1", text)
 
 
 def expand_bone_refs(md: str, bone_label: BoneLabel | None) -> str:
@@ -230,6 +230,11 @@ def _task_title(task_label: TaskLabel | None, m: re.Match) -> str:
     return info.title if info else f"task #{m.group(1)}"
 
 
+# "\\*" and the like, held aside as private-use characters while markers are stripped.
+_ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
+_HELD = re.compile("[\ue021-\ue07e]")
+
+
 def summary_line(md: str, bone_label: BoneLabel | None = None, limit: int = 140,
                  task_label: TaskLabel | None = None) -> str:
     """First meaningful line as plain text (collapsed entries, timeline, FR-5.1b)."""
@@ -241,10 +246,12 @@ def summary_line(md: str, bone_label: BoneLabel | None = None, limit: int = 140,
         line = line.strip()
         if not line or line.startswith("```") or set(line) <= set("-|: "):
             continue
+        line = _ESCAPED.sub(lambda m: chr(0xE000 + ord(m.group(1))), line)
         line = re.sub(r"^(#+|[-*+]|\d+\.|>)\s+", "", line)
         line = re.sub(r"^\[[ xX]\]\s+", "", line)
         line = re.sub(r"[*_`~]", "", line)
         line = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", line)
+        line = _HELD.sub(lambda m: chr(ord(m.group()) - 0xE000), line)
         return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
     return ""
 

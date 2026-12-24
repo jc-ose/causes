@@ -98,6 +98,7 @@ QLabel[small="true"] {{ font-size: 11px; }}
 QFrame[separator="true"] {{ color: {t.border}; }}
 QFrame#entryCard {{ background: {t.card}; border: 1px solid {t.border}; border-radius: 6px; }}
 QFrame#entryCard[highlight="true"] {{ border: 1px solid {t.accent}; }}
+QFrame#evidenceBar {{ background: {t.card}; border: 1px solid {t.accent}; border-radius: 6px; }}
 QToolTip {{ color: {t.text}; background: {t.tooltip_base}; border: 1px solid {t.border}; }}
 """
 

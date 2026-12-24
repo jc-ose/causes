@@ -180,7 +180,10 @@ def png_bytes(image: QImage) -> bytes:
 
 
 class EntryEditor(QDialog):
-    """Add or edit one evidence entry, with live preview (FR-5.5)."""
+    """Add or edit one evidence entry, with live preview (FR-5.5).
+
+    `draft` is a (title, body) to start a new entry from.
+    """
 
     PREVIEW_DELAY_MS = 250
     HINT_RESET_MS = 4000
@@ -188,7 +191,7 @@ class EntryEditor(QDialog):
             "if you cancel.")
 
     def __init__(self, doc: ProjectDocument, bone_id: int, entry: LogEntry | None = None,
-                 parent=None) -> None:
+                 parent=None, draft: tuple[str, str] = ("", "")) -> None:
         super().__init__(parent)
         self.doc = doc
         self.bone_id = bone_id
@@ -200,7 +203,7 @@ class EntryEditor(QDialog):
         self.resize(1000, 640)
 
         layout = QVBoxLayout(self)
-        self.title = QLineEdit(entry.title or "" if entry else "")
+        self.title = QLineEdit(entry.title or "" if entry else draft[0])
         self.title.setPlaceholderText("Title (optional), e.g. “Training records”")
         layout.addWidget(self.title)
 
@@ -234,7 +237,9 @@ class EntryEditor(QDialog):
             "Write findings, data or analysis in Markdown.\n\n"
             "**bold**, *italic*, `code`, tables, - [ ] task lists, ```python fenced code```.\n"
             "Paste or drag images straight in.")
-        self.source.setPlainText(entry.body_md if entry else "")
+        self.source.setPlainText(entry.body_md if entry else draft[1])
+        if entry is None:
+            self.source.moveCursor(QTextCursor.MoveOperation.End)
         font = self.source.font()
         font.setFamilies(["Consolas", "Cascadia Mono", "monospace"])
         self.source.setFont(font)
@@ -445,6 +450,13 @@ class ImageViewer(QDialog):
 # =========================================================================== #
 
 
+def _plain_label(text: str) -> QLabel:
+    """Shows user text as typed; a plain QLabel would render anything like HTML."""
+    label = QLabel(text)
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    return label
+
+
 class EntryCard(QFrame):
     editRequested = Signal(int)
     deleteRequested = Signal(int)
@@ -470,7 +482,7 @@ class EntryCard(QFrame):
         label = bone_label_fn(doc)
         tl = task_info_fn(doc)
         title = entry.title or summary_line(entry.body_md, label, task_label=tl) or "(empty entry)"
-        self.title = QLabel(title)
+        self.title = _plain_label(title)
         self.title.setStyleSheet("font-weight: 600;")
         self.title.setWordWrap(True)
         head.addWidget(self.title, 1)
@@ -501,13 +513,13 @@ class EntryCard(QFrame):
             meta += f" · edited {local_time(entry.updated_at)}"
             if entry.updated_by != entry.created_by:
                 meta += f" by {who(entry.updated_by)}"
-        self.meta = QLabel(meta)
+        self.meta = _plain_label(meta)
         theme.mark(self.meta, muted=True, small=True)
         layout.addWidget(self.meta)
 
         if collapsed:
             if entry.title:
-                summary = QLabel(summary_line(entry.body_md, label, task_label=tl))
+                summary = _plain_label(summary_line(entry.body_md, label, task_label=tl))
                 theme.mark(summary, muted=True)
                 summary.setWordWrap(True)
                 layout.addWidget(summary)

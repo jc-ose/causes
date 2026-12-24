@@ -27,6 +27,8 @@ See [requirements.md](requirements.md) for the full specification.
   their own checkbox symbols, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **December 2026 upgrade, phase 2: done.** Changing a level or closing a task offers a
+  pre-filled evidence entry.
 - **December 2026 upgrade, phase 1: done.** Fixes to the Definitions dialog, leftover pins and
   selection under a filter; closed/total task counts with optional roll-up to parent causes;
   dated export names; and no accidental edits from the scroll wheel. The remaining phases are in
@@ -100,6 +102,14 @@ preview beside the editor:
   becomes its reference; nothing else in the entry changes. `- [x]` lines become done tasks.
 - Ctrl+Enter saves. Cancelling discards any images or pending tasks you added.
 
+**Evidence prompts:** when you change a cause's level or close a task, a bar at the bottom of the
+details panel offers a pre-filled entry with what changed and room for the details. **Add
+evidence** opens it in the editor; nothing is saved if you cancel, and the offer stays. It goes
+away once you save it, dismiss it (✕), select another bone or undo the change. For a closed task
+the entry goes to the cause whose task list you used, or you pick when several are linked. A
+task linked only to categories gets no offer, because categories don't hold evidence. In
+Diagram-only view the bar is hidden along with the details panel.
+
 Each entry is a card showing its author and time (and who last edited it). Cards can be
 collapsed to a single line, reordered with ▲/▼ in **Manual order**, or shown **By date**.
 **Timeline** (Ctrl+T) lists every entry in the project in date order; double-click one to jump
@@ -120,6 +130,7 @@ sub-causes' tasks, as categories do.
 
 **Tasks** (Ctrl+Shift+T) opens every task in one window: sort by any column, edit in place,
 filter by text, assignee, critical, overdue or unlinked, and **Export CSV…** (the rows shown).
+When you close a task, the offer to record evidence also shows in the window's bottom row.
 **Export ▾ → Export tasks (CSV)…** exports all of them. Deleting a bone keeps its tasks, unlinked.
 Task states (names, colors, checkbox symbols, which ones count as done) are edited on the
 **Task states** tab of **Levels & statuses…**.
@@ -212,9 +223,11 @@ fishy/
     choices_dialog.py  # levels & statuses editor, level templates
     legend.py          # diagram legend (levels + definitions, status key)
     evidence.py        # evidence log cards, entry editor, image viewer, timeline
+    evidence_bar.py    # the bar offering a pre-filled entry
     markdown_view.py   # QTextBrowser that renders entries and loads project images
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
   markdown_render.py   # Markdown -> HTML (tables, task lists, Pygments, bone/task links); no Qt
+  evidence_offer.py    # pre-filled entries for level changes and closed tasks; no Qt
   task_markup.py       # "Convert to task": checkbox lines -> pending -> [[task:N]]; no Qt
   theme.py             # light/dark palettes + stylesheet; follows the OS setting
   filtering.py         # filter rules (text / level / status), no Qt
@@ -230,7 +243,7 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 289 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 314 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

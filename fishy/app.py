@@ -98,6 +98,7 @@ class MainWindow(QMainWindow):
 
         # ----- signals between panes ------------------------------------- #
         self.scene.boneSelected.connect(self._select_from_diagram)
+        self.details.offer_bar.recorded.connect(self.open_entry)
         self.scene.selectionCleared.connect(self._diagram_selection_cleared)
         self.scene.boneActivated.connect(self._activate_from_diagram)
         self.scene.boneContextMenu.connect(self._bone_menu)

@@ -32,6 +32,7 @@ from fishy.document import ProjectDocument
 from fishy.models.bone_tree_model import local_time
 from fishy.views.bone_tree_view import swatch
 from fishy.views.evidence import EvidenceLog
+from fishy.views.evidence_bar import EvidenceBar
 from fishy.views.tasks import BoneTasksSection
 from fishy.views.wheel_guard import no_wheel
 
@@ -57,7 +58,9 @@ class DetailsPanel(QWidget):
         self.stack = QStackedWidget()
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(self.stack)
+        self.offer_bar = EvidenceBar()
+        outer.addWidget(self.stack, 1)
+        outer.addWidget(self.offer_bar)  # last: showing it must not move the fields
 
         self.empty = QLabel("Select a bone in the tree or the diagram to see its details.")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -160,6 +163,7 @@ class DetailsPanel(QWidget):
         self.bone_id = None
         self.evidence.set_document(doc)
         self.tasks.set_document(doc)
+        self.offer_bar.set_document(doc)
         if doc is not None:
             doc.changed.connect(self.refresh)
             doc.choicesChanged.connect(self.refresh)
@@ -170,6 +174,8 @@ class DetailsPanel(QWidget):
             return
         self._flush()
         self.bone_id = bone_id
+        if self.doc is not None:
+            self.doc.dismiss_evidence_offer()
         self.refresh(force=True)
 
     def reveal_entry(self, entry_id: int) -> None:

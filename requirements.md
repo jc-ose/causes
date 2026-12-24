@@ -1,6 +1,6 @@
 # App: fishy (name may change)
 
-> Status: **v1 complete + tasks + 2026-12 phase 1 (v0.14)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–2 (v0.15)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -9,7 +9,8 @@
 > light/dark theming, done early (UI-1, §10.1); v0.11 records milestone 6 (export; §4.8, §10.1);
 > v0.12 records milestone 7 (filter, settings, recent files, open-twice warning); v0.13 records
 > milestone 8 (tasks: §4.9, UI-3, §10.1, Q17–Q21); v0.14 records
-> phase 1 of the 2026-12 upgrade (FR-3.7, FR-8.6, FR-9.5, FR-9.10, UI-4, UI-7, UI-8, Q21).
+> phase 1 of the 2026-12 upgrade (FR-3.7, FR-8.6, FR-9.5, FR-9.10, UI-4, UI-7, UI-8, Q21);
+> v0.15 records phase 2 (FR-5.8, FR-9.11, Q22).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -137,6 +138,9 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-5.5** Edit and preview modes: an edit box with live preview, or toggle between them.
 - **FR-5.6** A project-wide "timeline" view listing all log entries across bones in chronological order.
 - **FR-5.7** Raw HTML in entries is not rendered (it shows as text), and `javascript:` links are not clickable, so pasted content can't inject markup.
+- **FR-5.8 Evidence offers.** Choosing a different level for a cause (grid, details panel or right-click menu) offers a pre-filled entry in a non-blocking bar at the bottom of the details panel. Showing it never moves anything above it, so a quick second click can't land on another row. The entry records the old and new level, with a *Details* section to complete.
+  - The bar never takes focus. A newer change replaces it. It goes away when its entry is saved, it is dismissed, another bone is selected, its change is undone or reversed by hand, or no cause is left to receive it. Cancelling the editor keeps it.
+  - Not offered for roll-up changes, pinning or unpinning on its own, undo or redo.
 
 ### 4.6 Tracking and timestamps
 - **FR-6.1** All entities (project, bone, level, status, log entry, attachment) carry `created_at` and `updated_at`.
@@ -198,6 +202,11 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   `—` is no tasks), ⚑ if any open task is critical;
   categories roll up their causes. Task states do not drive bone status; the diagram is
   unchanged.
+- **FR-9.11** Closing a task (open → done) offers an entry the same way (FR-5.8), also in the
+  Tasks window. It holds the live task reference and a snapshot: when it closed, assignee, due
+  date, critical flag, linked bones, and the notes exactly as typed (markup in them has no
+  effect). It goes to the cause whose task list was used; otherwise the user picks among the
+  linked causes. With no linked cause there is no offer.
 
 ## 5. User Interface
 
@@ -462,6 +471,7 @@ above in these deliberate ways:
 | Q19 | Assignee? | Free text with suggestions from names already used (FR-9.1). |
 | Q20 | Where does the all-tasks list live? | A separate non-modal window, like the Timeline (FR-9.8). |
 | Q21 | Do categories show their causes' tasks? | Yes: grid count and Tasks section roll up (FR-9.5, FR-9.10). Parent causes do too when *Roll up tasks to parent causes* is on in Settings (per computer, off by default). |
+| Q22 | Prompt for evidence with a pop-up? | No. A non-blocking bar, so quick edits aren't interrupted (FR-5.8, FR-9.11). |
 
 ### 11.2 Open
 
