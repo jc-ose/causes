@@ -3,6 +3,7 @@
 from fishy.export.data import (
     outline_text,
     project_dict,
+    write_events_csv,
     write_json,
     write_outline,
     write_tasks_csv,
@@ -24,5 +25,6 @@ from fishy.export.diagram import (
 __all__ = [
     "ORIENTATIONS", "PAGE_SIZES", "DiagramExportOptions", "build_scene", "default_options",
     "export_file", "export_pdf", "export_png", "export_svg", "outline_text", "png_size",
-    "project_dict", "render_image", "write_json", "write_outline", "write_tasks_csv",
+    "project_dict", "render_image", "write_events_csv", "write_json",
+    "write_outline", "write_tasks_csv",
 ]

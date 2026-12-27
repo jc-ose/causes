@@ -1,6 +1,6 @@
 # fishy: December 2026 implementation plan
 
-Status: **approved** 2026-12-22. Phases 1, 2 and 3 are done. Phase 3 build steps: `docs/superpowers/plans/2026-12-23-phase-3-task-icons.md`. Source: `2026-12-upgrade-plan.md`.
+Status: **approved** 2026-12-22. Phases 1–5 are done. Phase 5 build steps: `docs/superpowers/plans/2026-12-23-phase-5-event-timeline.md`. Source: `2026-12-upgrade-plan.md`.
 
 This plan covers all 3 bugs, 8 enhancements and the Events feature, in six phases. Each phase leaves the app usable and can ship alone. Bug causes come from reading the code; each fix starts with a failing test that confirms the cause.
 
@@ -167,7 +167,7 @@ Done when: no labels overlap with 50 events, including several at the same minut
 
 ## 8. Phase 6: Timeline choices
 
-The Timeline gains checkboxes: **Evidence, Level changes, Status changes, Task changes, Events**. Only Evidence is ticked at first, so it looks as it does today; your choice is remembered.
+The evidence Timeline is renamed **Activity** (decided 2026-12-23), so that *Timeline* means only the event one. It gains checkboxes: **Evidence, Level changes, Status changes, Task changes, Events**. Only Evidence is ticked at first, so it looks as it does today; your choice is remembered.
 
 - Rows read like `Level: Potential Contributor → Root Cause` or `Task #14: In progress → Done`, with who and when. Event rows sit at the time the event happened; every other row sits at the time it was recorded. Double-click opens the bone, task, event or entry.
 - **Past changes appear too.** fishy has been recording them all along.

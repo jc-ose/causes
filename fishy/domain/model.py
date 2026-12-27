@@ -39,6 +39,7 @@ class Project:
     show_legend: bool = True
     legend_position: str = "bottom-left"  # "bottom-left" | "bottom-right" | "right"
     show_status: bool = True
+    event_gap_hours: int = 168  # event timeline: shorten longer empty stretches; 0 = never
     created_at: str = ""
     updated_at: str = ""
 
@@ -89,6 +90,30 @@ class Task:
     due_date: str | None = None  # ISO date 'YYYY-MM-DD'
     critical: bool = False
     bone_ids: list[int] = field(default_factory=list)
+    created_at: str = ""
+    updated_at: str = ""
+    created_by: int | None = None
+    updated_by: int | None = None
+
+
+@dataclass
+class EventCategory:
+    id: int
+    name: str
+    color: str
+    sort_order: int = 0
+    is_default: bool = False
+
+
+@dataclass
+class Event:
+    """Something noteworthy that happened (or will) around the problem."""
+
+    id: int
+    title: str
+    happened_at: str  # UTC
+    category_id: int
+    description: str = ""
     created_at: str = ""
     updated_at: str = ""
     created_by: int | None = None

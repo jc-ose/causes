@@ -2,7 +2,7 @@
 
 The outline is for pasting into email, reports or slides: one bullet per bone,
 tabbed by depth. The JSON is for interchange and backup: everything in the
-project file (bones, levels, statuses, evidence, images, users, tasks), plus the
+project file (bones, levels, statuses, evidence, images, users, tasks, events), plus the
 computed numbers and rolled-up levels so other tools needn't recompute them.
 """
 
@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 
 CSV_COLUMNS = ["ID", "State", "Done", "Title", "Bones", "Assignee", "Due", "Critical",
                "Overdue", "Notes", "Created", "Created by", "Updated", "Updated by"]
+
+EVENT_CSV_COLUMNS = ["ID", "When", "Category", "Title", "Description", "Upcoming", "Created",
+                     "Created by", "Updated", "Updated by"]
 
 JSON_FORMAT = "fishy-project"
 JSON_VERSION = 1
@@ -131,7 +134,7 @@ def project_dict(doc: ProjectDocument, include_images: bool = True) -> dict[str,
             "name": p.name, "problem_statement": p.problem_statement,
             "style_preset": p.style_preset, "level_rollup": p.level_rollup,
             "show_legend": p.show_legend, "legend_position": p.legend_position,
-            "show_status": p.show_status,
+            "show_status": p.show_status, "event_gap_hours": p.event_gap_hours,
             "created_at": p.created_at, "updated_at": p.updated_at,
         },
         "levels": [{"id": lv.id, "name": lv.name, "color": lv.color,
@@ -154,6 +157,14 @@ def project_dict(doc: ProjectDocument, include_images: bool = True) -> dict[str,
                    "updated_at": t.updated_at, "created_by": t.created_by,
                    "updated_by": t.updated_by}
                   for t in sorted(doc.tasks.values(), key=lambda t: t.id)],
+        "event_categories": [{"id": c.id, "name": c.name, "color": c.color,
+                              "order": c.sort_order, "is_default": c.is_default}
+                             for c in doc.ordered_event_categories()],
+        "events": [{"id": e.id, "title": e.title, "happened_at": e.happened_at,
+                    "category_id": e.category_id, "category": doc.event_category(e.id).name,
+                    "description": e.description, "created_at": e.created_at,
+                    "updated_at": e.updated_at, "created_by": e.created_by,
+                    "updated_by": e.updated_by} for e in doc.events.values()],
         "bones": [bone_dict(r) for r in doc.tree.roots()],
     }
 
@@ -208,8 +219,40 @@ def _safe_cell(value: str) -> str:
 
 def write_tasks_csv(doc: ProjectDocument, path: str | Path,
                     task_ids: list[int] | None = None) -> None:
-    """Tasks as CSV: UTF-8 with BOM and CRLF, so Excel reads glyphs and accents."""
+    _write_csv(path, CSV_COLUMNS, task_rows(doc, task_ids))
+
+
+def _write_csv(path: str | Path, columns: list[str], rows: list[list[str]]) -> None:
+    """UTF-8 with BOM and CRLF, so Excel reads glyphs and accents."""
     with open(path, "w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f, lineterminator="\r\n")
-        writer.writerow(CSV_COLUMNS)
-        writer.writerows([_safe_cell(c) for c in row] for row in task_rows(doc, task_ids))
+        writer.writerow(columns)
+        writer.writerows([_safe_cell(c) for c in row] for row in rows)
+
+
+# =========================================================================== #
+# Events (CSV)
+# =========================================================================== #
+
+
+def event_rows(doc: ProjectDocument, event_ids: list[int] | None = None) -> list[list[str]]:
+    """One row per event, columns as `EVENT_CSV_COLUMNS`; all of them, oldest first, when
+    `event_ids` is None."""
+    from fishy.event_time import event_time
+    from fishy.models.bone_tree_model import local_time
+
+    users = doc.repo.users()
+
+    def who(uid: int | None) -> str:
+        return users[uid].display_name if uid in users else ""
+
+    ids = list(doc.events) if event_ids is None else [e for e in event_ids if e in doc.events]
+    return [[str(e.id), event_time(e.happened_at), doc.event_category(e.id).name, e.title,
+             e.description, "yes" if doc.is_event_upcoming(e.id) else "no",
+             local_time(e.created_at), who(e.created_by), local_time(e.updated_at),
+             who(e.updated_by)] for e in (doc.events[i] for i in ids)]
+
+
+def write_events_csv(doc: ProjectDocument, path: str | Path,
+                     event_ids: list[int] | None = None) -> None:
+    _write_csv(path, EVENT_CSV_COLUMNS, event_rows(doc, event_ids))

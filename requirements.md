@@ -1,6 +1,6 @@
 # App: fishy (name may change)
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–3 (v0.16)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–5 (v0.18)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -11,7 +11,9 @@
 > milestone 8 (tasks: §4.9, UI-3, §10.1, Q17–Q21); v0.14 records
 > phase 1 of the 2026-12 upgrade (FR-3.7, FR-8.6, FR-9.5, FR-9.10, UI-4, UI-7, UI-8, Q21);
 > v0.15 records phase 2 (FR-5.8, FR-9.11, Q22);
-> v0.16 records phase 3 (FR-6.3, FR-9.2, §10.1 schema v4).
+> v0.16 records phase 3 (FR-6.3, FR-9.2, §10.1 schema v4);
+> v0.17 records phase 4 (§4.10, UI-2, FR-8.5, FR-8.6, §10.1 schema v5, Q23, Q24);
+> v0.18 records phase 5 (FR-10.4, FR-10.8 – FR-10.11, §10.1 schema v6, Q25).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -68,6 +70,8 @@ The app provides two primary interfaces that always stay in sync:
 | **Attachment** | An image or file referenced by a log entry, stored inside the project file. |
 | **Task** | An action item with a stable id, a state, optional assignee, due date and critical flag. Links to zero or more bones (§4.9). |
 | **Task state** | A configurable state of a task (To do, In progress, Blocked, Done, …), drawn as the task's checkbox icon. |
+| **Event** | Something noteworthy that happened, or will, around the problem, at one exact time (§4.10). |
+| **Event category** | A configurable kind of event (Incident, Change, …) that gives it its color. |
 
 ## 4. Functional Requirements
 
@@ -144,7 +148,7 @@ The app provides two primary interfaces that always stay in sync:
   - Not offered for roll-up changes, pinning or unpinning on its own, undo or redo.
 
 ### 4.6 Tracking and timestamps
-- **FR-6.1** All entities (project, bone, level, status, log entry, attachment) carry `created_at` and `updated_at`.
+- **FR-6.1** All entities (project, bone, level, status, log entry, attachment, task, event) carry `created_at` and `updated_at`.
 - **FR-6.2** Timestamps are stored in UTC (ISO-8601) and displayed in local time.
 - **FR-6.3** An append-only `history` table records major actions (create, update, delete, move, level change) with timestamp, entity, and before/after values. This powers the audit trail and can power undo across sessions later. Rows also record whether they came from an edit, an undo or a redo (unknown for rows from before schema v4).
 - **FR-6.4 User identity stamps.** All entities also carry `created_by` and `updated_by`, and each `history` row records who made the change. Log entries show their author and, if different, the last editor.
@@ -165,8 +169,8 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-8.2** Exports include the legend and an optional title block (project name, problem statement, date).
 - **FR-8.3** Export respects the current style preset and collapse state, with an option to "export fully expanded".
 - **FR-8.4** Copy diagram to clipboard as an image.
-- **FR-8.5** Export bone data to text (as a bulleted list, tabbed by depth) or the full project to JSON (for interchange and backup).
-- **FR-8.6** Suggested names for every export and for *Save a copy* are `YYYY-MM-DD_name.ext`, using the local date (task lists: `YYYY-MM-DD_name_tasks.csv`).
+- **FR-8.5** Export bone data to text (as a bulleted list, tabbed by depth) or the full project to JSON (for interchange and backup). Tasks and events also export to CSV (FR-9.9, FR-10.7).
+- **FR-8.6** Suggested names for every export and for *Save a copy* are `YYYY-MM-DD_name.ext`, using the local date (lists: `YYYY-MM-DD_name_tasks.csv`, `…_events.csv`).
 - *(Done in milestone 6.)* Also: the outline can be copied straight to the clipboard; the JSON includes images as base64 (optional) and computed numbers and rolled-up levels; legend and status-dot defaults come from the project, other export choices are remembered app-wide.
 
 ### 4.9 Tasks
@@ -211,12 +215,47 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   effect). It goes to the cause whose task list was used; otherwise the user picks among the
   linked causes. With no linked cause there is no offer.
 
+### 4.10 Events
+
+- **FR-10.1** An event is its own record with a stable id (never reused): title, date and time and
+  category (all required), a Markdown description (optional, no images), and timestamp and user
+  stamps. Every edit is undoable.
+- **FR-10.2** The time is one exact local date and time, to the minute, past or future. There are no
+  durations, date-only or approximate times. Editing other fields never changes the stored time.
+  A time that the clocks skip in spring becomes the one an hour later.
+- **FR-10.3** Event categories are configurable in Definitions (tab *Event categories*): name, color,
+  order, default. Defaults: Incident, Change, Action, Observation, Other (default). Deleting one
+  in use asks where to move its events. The name always appears with the color.
+- **FR-10.4** The Events view switches between a table and a timeline (FR-10.8), which share the
+  selection, search and category filter. The table (When, Category, Title, Description, #) is oldest first by
+  default. An event just added is shown even if the
+  filter would hide it.
+- **FR-10.5** Events later than now are in italics and marked *(upcoming)*, until their time passes.
+- **FR-10.6** Log entries reference events with `[[event:N]]` (editor: **Link event…**), rendered as
+  the current title and time; clicking opens the event, which lists the entries that mention it.
+  Deleting a referenced event asks first; references then render as *deleted event #N*. Events
+  link only through evidence, not directly to bones or tasks.
+- **FR-10.7** Events export to **CSV**, in the same style as tasks, from the Events view (the rows
+  shown) or the Export menu (all). The JSON export includes events and their categories.
+- **FR-10.8 Timeline.** Events sit on a horizontal time axis, true to scale between breaks. Each has a
+  marker in its category's color and a label with its title, time and category. Labels alternate above
+  and below the line and stagger, so they never overlap. A key lists the categories shown.
+- **FR-10.9 Gap breaks.** A stretch with no events longer than a threshold is drawn as a break labeled
+  with its length. The threshold is saved per project and undoable: never, 1 hour, 6 hours, 1 day,
+  3 days, 1 week (default) or 1 month (30 days).
+- **FR-10.10** Upcoming events have hollow markers, on a dashed line to the right of a *now* marker. The
+  marker shows only when there are upcoming events, and moves with the clock.
+- **FR-10.11** The wheel zooms time around the pointer without changing the text size, dragging pans, and
+  Fit shows everything. Date ticks adapt to the zoom, from years to minutes. Click selects,
+  double-click edits, and the arrow keys, Enter and Delete work too. The timeline follows the
+  theme and has no image export.
+
 ## 5. User Interface
 
 - **UI-1** A clean, modern look from simple theming: light and dark themes, one accent color, rounded surfaces, generous spacing, clear typography. Material Design is a source of inspiration, not a standard to follow. *(Done: System / Light / Dark, following the Windows setting live by default. The diagram canvas and legend stay white in both modes, like paper, to match exports.)*
-- **UI-2** Layout: a resizable **split view**, with the diagram on top or left and the data editor on the bottom or right. One click maximizes either pane, which gives tab-like behavior when wanted. Splitter position and orientation are remembered.
+- **UI-2** Layout: a resizable **split view**, with the diagram on top or left and the data editor on the bottom or right. One click maximizes either pane, which gives tab-like behavior when wanted. Splitter position and orientation are remembered. A **Diagram | Events** switch above the top pane shows the events (§4.10) in place of the diagram; the choice is remembered. Events can also be popped out to their own window.
 - **UI-3** The data editor is a tree-grid (columns: Number, Title, Level, Status, # Log entries, Tasks, Updated) beside or above a details panel for the selected bone.
-- **UI-4** Inline editing in the grid: title text, a level dropdown with color swatches, a status dropdown. Dropdowns list choices by name (never by id) and commit as soon as one is picked. The scroll wheel never changes a dropdown or date field.
+- **UI-4** Inline editing in the grid: title text, a level dropdown with color swatches, a status dropdown. Dropdowns list choices by name (never by id) and commit as soon as one is picked. The scroll wheel never changes a dropdown or date field. Dates can be typed as they are shown.
 - **UI-5** The two panes share a single selection model and are always in sync.
 - **UI-6** Keyboard-first editing in the tree (agreed map):
 
@@ -451,6 +490,17 @@ above in these deliberate ways:
   their symbol, which is also the fallback for a name this version doesn't know. It also adds
   `history.via` (`edit`, `undo` or `redo`) and clears pins left on childless bones. `theme.py` draws
   the SVG files, replaces their color, and keeps ready-made sizes for 100–200% display scaling.
+- **Events (2026-12 phase 4, schema v5):** `005_events.sql` adds `event_category` and `event`
+  (`AUTOINCREMENT` id) with the five starting categories. Times are UTC in one fixed text format, so
+  they sort and compare as text. `fishy/event_time.py` converts to local time with Qt, because
+  Python's conversion can fail on Windows before 1970. Events are saved from a dialog as one undo
+  step, unlike tasks, so an event never exists with a placeholder time. Clicked event links
+  open after the click has finished, because saving redraws the entry that was clicked.
+- **Event timeline (2026-12 phase 5, schema v6):** `006_event_gap.sql` adds
+  `project.event_gap_hours` (0 = never). `fishy/layout/event_timeline.py` places everything in pure
+  Python; `views/event_timeline.py` paints it directly instead of using a `QGraphicsScene`, because
+  every zoom step lays the axis out again. *Now* counts as a point in time, so a wait before the
+  next event can show as two breaks.
 
 ## 11. Decisions
 
@@ -480,6 +530,9 @@ above in these deliberate ways:
 | Q20 | Where does the all-tasks list live? | A separate non-modal window, like the Timeline (FR-9.8). |
 | Q21 | Do categories show their causes' tasks? | Yes: grid count and Tasks section roll up (FR-9.5, FR-9.10). Parent causes do too when *Roll up tasks to parent causes* is on in Settings (per computer, off by default). |
 | Q22 | Prompt for evidence with a pop-up? | No. A non-blocking bar, so quick edits aren't interrupted (FR-5.8, FR-9.11). |
+| Q23 | Where do events live? | In the top pane, swapped with the diagram, or popped out to a window (UI-2). |
+| Q24 | Merge events and the evidence timeline? | No. They stay separate views (FR-5.6, §4.10). |
+| Q25 | Two things called *Timeline*? | The evidence list becomes *Activity* in phase 6, when it also gains level, status and task changes. |
 
 ### 11.2 Open
 

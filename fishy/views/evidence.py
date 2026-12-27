@@ -50,6 +50,7 @@ from fishy.domain import LogEntry
 from fishy.markdown_render import summary_line
 from fishy.models.bone_tree_model import local_time
 from fishy.task_markup import convert_checkboxes
+from fishy.views.events import event_label_fn, open_event_editor, pick_event
 from fishy.views.markdown_view import MarkdownView
 from fishy.views.tasks import (
     open_task_editor,
@@ -90,6 +91,7 @@ def make_markdown_view(doc: ProjectDocument, auto_height: bool = False, parent=N
     view.load_attachment = attachment_loader(doc)
     view.bone_label = bone_label_fn(doc)
     view.task_label = task_info_fn(doc)
+    view.event_label = event_label_fn(doc)
     view.pending_states = pending_states(doc)
     view.imageClicked.connect(lambda att: ImageViewer(doc, att, view.window()).exec())
     view.taskToggled.connect(lambda t: t in doc.tasks and doc.toggle_task(t))
@@ -97,7 +99,15 @@ def make_markdown_view(doc: ProjectDocument, auto_height: bool = False, parent=N
         lambda t, pos: t in doc.tasks and state_menu(doc, t, view).exec(pos))
     view.taskClicked.connect(
         lambda t: t in doc.tasks and open_task_editor(doc, t, view))
+
+    def open_event(event_id: int) -> None:
+        # Deferred: saving redraws the entries, and with them the view that was clicked.
+        window = view.window()
+        QTimer.singleShot(0, window, lambda: open_event_editor(doc, event_id, window))
+
+    view.eventClicked.connect(open_event)
     doc.tasksChanged.connect(view.rerender)
+    doc.eventsChanged.connect(view.rerender)
     return view
 
 
@@ -229,6 +239,8 @@ class EntryEditor(QDialog):
             "created when you save")
         bar.addAction("Link task…", self._link_task).setToolTip(
             "Insert a reference to a task; it shows the task's live checkbox and title")
+        bar.addAction("Link event…", self._link_event).setToolTip(
+            "Insert a link to an event; it shows the event's current title and time")
         layout.addWidget(bar)
 
         split = QSplitter(Qt.Orientation.Horizontal)
@@ -301,6 +313,12 @@ class EntryEditor(QDialog):
         task_id = pick_task(self.doc, self, first=first)
         if task_id is not None:
             self.source.insertPlainText(f"[[task:{task_id}]]")
+            self.source.setFocus()
+
+    def _link_event(self) -> None:
+        event_id = pick_event(self.doc, self)
+        if event_id is not None:
+            self.source.insertPlainText(f"[[event:{event_id}]]")
             self.source.setFocus()
 
     def convert_to_task(self) -> int:
@@ -481,7 +499,9 @@ class EntryCard(QFrame):
         head.addWidget(self.toggle)
         label = bone_label_fn(doc)
         tl = task_info_fn(doc)
-        title = entry.title or summary_line(entry.body_md, label, task_label=tl) or "(empty entry)"
+        ev = event_label_fn(doc)
+        title = entry.title or summary_line(entry.body_md, label, task_label=tl,
+                                            event_label=ev) or "(empty entry)"
         self.title = _plain_label(title)
         self.title.setStyleSheet("font-weight: 600;")
         self.title.setWordWrap(True)
@@ -519,7 +539,8 @@ class EntryCard(QFrame):
 
         if collapsed:
             if entry.title:
-                summary = _plain_label(summary_line(entry.body_md, label, task_label=tl))
+                summary = _plain_label(summary_line(entry.body_md, label, task_label=tl,
+                                                    event_label=ev))
                 theme.mark(summary, muted=True)
                 summary.setWordWrap(True)
                 layout.addWidget(summary)
@@ -592,6 +613,7 @@ class EvidenceLog(QWidget):
         if doc is not None:
             doc.logChanged.connect(self._log_changed)
             doc.choicesChanged.connect(self.refresh)
+            doc.eventsChanged.connect(self.refresh)  # titles made from the text
 
     def show_bone(self, bone_id: int | None) -> None:
         self.bone_id = bone_id
@@ -701,7 +723,9 @@ class EvidenceLog(QWidget):
         if not self.doc:
             return
         entry = self.doc.repo.log_entry(entry_id)
-        name = (entry.title or summary_line(entry.body_md, task_label=task_info_fn(self.doc))
+        name = (entry.title or summary_line(entry.body_md, bone_label_fn(self.doc),
+                                             task_label=task_info_fn(self.doc),
+                                             event_label=event_label_fn(self.doc))
                 or "this entry")
         if QMessageBox.question(self, "Delete entry",
                                 f"Delete “{name}”?\n\nYou can undo this.") == \
@@ -757,25 +781,33 @@ class TimelineDialog(QDialog):
         doc.logChanged.connect(self.refresh)
         doc.changed.connect(self.refresh)
         doc.tasksChanged.connect(self.refresh)
+        doc.eventsChanged.connect(self.refresh)
         self.refresh()
 
     def refresh(self, *_args) -> None:
         doc = self.doc
         label = bone_label_fn(doc)
         tl = task_info_fn(doc)
+        ev = event_label_fn(doc)
         users = doc.repo.users()
         entries = doc.repo.all_log_entries()
         if self.newest_first.isChecked():
             entries.reverse()
+        current = self.tree.currentItem()
+        keep = current.data(0, Qt.ItemDataRole.UserRole) if current else None
         self.tree.clear()
         for e in entries:
             author = users[e.created_by].display_name if e.created_by in users else ""
-            text = e.title or summary_line(e.body_md, label, task_label=tl) or "(empty entry)"
+            text = e.title or summary_line(e.body_md, label, task_label=tl,
+                                           event_label=ev) or "(empty entry)"
             item = QTreeWidgetItem([local_time(e.created_at), label(e.bone_id) or "",
                                     text, author])
             item.setData(0, Qt.ItemDataRole.UserRole, (e.bone_id, e.id))
-            item.setToolTip(2, summary_line(e.body_md, label, limit=400, task_label=tl))
+            item.setToolTip(2, summary_line(e.body_md, label, limit=400, task_label=tl,
+                                            event_label=ev))
             self.tree.addTopLevelItem(item)
+            if keep is not None and tuple(keep) == (e.bone_id, e.id):
+                self.tree.setCurrentItem(item)
         n = len(entries)
         self.count.setText(f"{n} entr{'y' if n == 1 else 'ies'} across "
                            f"{len({e.bone_id for e in entries})} causes")

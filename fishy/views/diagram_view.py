@@ -388,7 +388,8 @@ class DiagramView(QGraphicsView):
             scene.select_bone(selected)
 
     def wheelEvent(self, event) -> None:
-        factor = 1.15 if event.angleDelta().y() > 0 else 1 / 1.15
+        # A touchpad sends many small turns; a mouse wheel's notch is 120.
+        factor = 1.15 ** (event.angleDelta().y() / 120)
         new_scale = self.transform().m11() * factor
         if self.MIN_SCALE <= new_scale <= self.MAX_SCALE:
             self.auto_fit = False

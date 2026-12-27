@@ -22,9 +22,11 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QComboBox,
     QDialog,
     QFileDialog,
+    QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -33,8 +35,10 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QSplitter,
+    QStackedWidget,
     QToolBar,
     QToolButton,
+    QVBoxLayout,
     QWidget,
     QWidgetAction,
 )
@@ -49,6 +53,7 @@ from fishy.storage import PROJECT_SUFFIX, Repository
 from fishy.views.bone_tree_view import BoneTreeView, swatch
 from fishy.views.details_panel import DetailsPanel
 from fishy.views.diagram_view import DiagramScene, DiagramView, qt_measure
+from fishy.views.events import EventsPanel, EventsWindow
 from fishy.views.filter_panel import FilterPanel
 from fishy.views.settings_dialog import (
     SettingsDialog,
@@ -88,7 +93,7 @@ class MainWindow(QMainWindow):
         self.editor_split.setSizes([860, 420])
 
         self.main_split = QSplitter(Qt.Orientation.Vertical)
-        self.main_split.addWidget(self.view)
+        self.main_split.addWidget(self._build_top_pane())
         self.main_split.addWidget(self.editor_split)
         self.main_split.setStretchFactor(0, 3)
         self.main_split.setStretchFactor(1, 2)
@@ -121,6 +126,44 @@ class MainWindow(QMainWindow):
     # ===================================================================== #
     # UI construction
     # ===================================================================== #
+
+    def _build_top_pane(self) -> QWidget:
+        """The diagram or the events, with a switch above."""
+        self.top_pane = QWidget()
+        layout = QVBoxLayout(self.top_pane)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        row = QHBoxLayout()
+        row.setContentsMargins(4, 2, 4, 0)
+        row.setSpacing(0)
+        self.top_group = QButtonGroup(self)
+        self.top_buttons = {}
+        for key, label, tip in (
+                ("diagram", "Diagram", "Show the fishbone diagram here (Ctrl+4 switches)"),
+                ("events", "Events", "Show what happened, and when (Ctrl+4 switches)")):
+            button = QToolButton()
+            button.setText(label)
+            button.setToolTip(tip)
+            button.setCheckable(True)
+            theme.mark(button, switch=True)
+            button.clicked.connect(lambda _=False, k=key: self.show_top(k))
+            self.top_group.addButton(button)
+            self.top_buttons[key] = button
+            row.addWidget(button)
+        self.events_panel = EventsPanel()
+        row.addSpacing(12)
+        row.addWidget(self.events_panel.bar, 1)  # beside the switch, to save a row
+        row.addStretch(0)
+        layout.addLayout(row)
+        self.top_row = row
+        self.events_panel.popOutRequested.connect(self._toggle_events_window)
+        self.events_window: EventsWindow | None = None
+        self.top_stack = QStackedWidget()
+        self.top_stack.addWidget(self.view)
+        self.top_stack.addWidget(self.events_panel)
+        layout.addWidget(self.top_stack, 1)
+        self.top_buttons["diagram"].setChecked(True)
+        return self.top_pane
 
     def _act(self, text: str, slot, shortcut: str | None = None, tip: str | None = None,
              checkable: bool = False) -> QAction:
@@ -180,8 +223,12 @@ class MainWindow(QMainWindow):
         self.tasks_csv_act = self._act("Export tasks (CSV)…", self.export_tasks_csv,
                                        tip="Every task, for a spreadsheet")
         export_menu.addAction(self.tasks_csv_act)
+        self.events_csv_act = self._act("Export events (CSV)…", self.export_events_csv,
+                                        tip="Every event, for a spreadsheet")
+        export_menu.addAction(self.events_csv_act)
         self.export_actions = [self.export_act, self.copy_image_act, self.outline_act,
-                               self.copy_outline_act, self.json_act, self.tasks_csv_act]
+                               self.copy_outline_act, self.json_act, self.tasks_csv_act,
+                               self.events_csv_act]
         bar.addSeparator()
         self.undo_act = self._act("Undo", self._undo,
                                   "Ctrl+Z")
@@ -297,8 +344,8 @@ class MainWindow(QMainWindow):
         bar2.addWidget(self.legend_pos)
         bar2.addSeparator()
         self.choices_act = self._act("Definitions", self.edit_choices,
-                                     tip="Edit level and status names, task states, colors "
-                                         "and order")
+                                     tip="Edit levels, statuses, task states and event "
+                                         "categories: names, colors and order")
         bar2.addAction(self.choices_act)
         self.timeline_act = self._act("Timeline", self.show_timeline, "Ctrl+T",
                                       tip="Every evidence entry in the project, by date")
@@ -307,8 +354,13 @@ class MainWindow(QMainWindow):
                                    tip="Every task in the project: sort, filter, edit, export")
         bar2.addAction(self.tasks_act)
         bar2.addSeparator()
-        bar2.addAction(self._act("Fit", self.view.fit_all, "Ctrl+0", tip="Fit diagram"))
-        bar2.addAction(self._act("Zoom to selection", self.view.zoom_to_selection, "Ctrl+E"))
+        self.view_actions = [
+            self._act("Fit", self._fit, "Ctrl+0", tip="Show the whole diagram or timeline"),
+            self._act("Zoom to selection", self.view.zoom_to_selection, "Ctrl+E")]
+        bar2.addActions(self.view_actions)
+        self.addAction(self._act("Switch between diagram and events",
+                                 lambda: self.show_top("diagram" if self.top_view() == "events"
+                                                       else "events"), "Ctrl+4"))
         bar2.addSeparator()
         bar2.addWidget(QLabel(" Theme: "))
         self.theme_box = no_wheel(QComboBox())
@@ -330,11 +382,65 @@ class MainWindow(QMainWindow):
     # ===================================================================== #
 
     def show_panes(self, which: str) -> None:
-        self.view.setVisible(which in ("both", "diagram"))
+        self.top_pane.setVisible(which in ("both", "diagram"))
         self.editor_split.setVisible(which in ("both", "editor"))
         self.pane_actions[which].setChecked(True)
         if which in ("both", "diagram"):
             self.view.request_fit()
+
+    def top_view(self) -> str:
+        return "events" if self.top_stack.currentWidget() is self.events_panel else "diagram"
+
+    def show_top(self, which: str) -> None:
+        """Show the diagram or the events in the top pane, or raise the events window."""
+        if self.top_pane.isHidden():
+            self.show_panes("both")
+        if which == "events" and self.events_window is not None:
+            which = "diagram"  # that's what is behind the window
+            self.events_window.raise_()
+            self.events_window.activateWindow()
+        self._set_top(which)
+        if which == "events":
+            self.events_panel.focus_view()
+
+    def _set_top(self, which: str) -> None:
+        self.top_stack.setCurrentWidget(self.view if which == "diagram" else self.events_panel)
+        self.top_buttons[which].setChecked(True)
+        pane = self.pane_actions["diagram"]
+        pane.setText(which.capitalize())
+        pane.setToolTip(f"Show only the {which} (Ctrl+1)")
+        self._update_view_actions()
+        if which == "diagram" and self.view.auto_fit:
+            self.view.request_fit()
+        self.events_panel.bar.setVisible(which == "events" or self.events_window is not None)
+
+    def _update_view_actions(self) -> None:
+        fit, zoom = self.view_actions
+        diagram = self.top_view() == "diagram"
+        zoom.setEnabled(diagram)
+        fit.setEnabled(diagram or self.events_panel.view() == "timeline")
+
+    def _fit(self) -> None:
+        (self.view.fit_all if self.top_view() == "diagram" else self.events_panel.timeline.fit)()
+
+    def _toggle_events_window(self) -> None:
+        if self.events_window is not None:
+            self.events_window.close()  # which puts the panel back
+            self.show_top("events")
+            return
+        self.events_window = EventsWindow(self.events_panel, self._undo, self._redo, self)
+        self.events_window.finished.connect(self._events_window_closed)
+        self.events_panel.set_popped(True)
+        self._set_top("diagram")
+        self.events_window.show()
+
+    def _events_window_closed(self, *_args) -> None:
+        window, self.events_window = self.events_window, None
+        self.top_stack.addWidget(self.events_panel)
+        self.top_row.insertWidget(3, self.events_panel.bar, 1)
+        self.events_panel.bar.hide()
+        self.events_panel.set_popped(False)
+        window.deleteLater()
 
     def toggle_orientation(self) -> None:
         vertical = self.main_split.orientation() == Qt.Orientation.Vertical
@@ -354,6 +460,10 @@ class MainWindow(QMainWindow):
             state = self.settings.value(f"window/split_{key}")
             if isinstance(state, QByteArray):
                 split.restoreState(state)
+        self.events_panel.viewChanged.connect(self._update_view_actions)
+        self.events_panel.show_view(
+            "timeline" if self.settings.value("window/events_view") == "timeline" else "table")
+        self._set_top("events" if self.settings.value("window/top") == "events" else "diagram")
         self.show_panes(self.settings.value("window/panes", "both"))
 
     def _save_layout(self) -> None:
@@ -365,6 +475,8 @@ class MainWindow(QMainWindow):
         self.settings.setValue("window/split_editor", self.editor_split.saveState())
         which = next(k for k, a in self.pane_actions.items() if a.isChecked())
         self.settings.setValue("window/panes", which)
+        self.settings.setValue("window/top", self.top_view())
+        self.settings.setValue("window/events_view", self.events_panel.view())
 
     # ===================================================================== #
     # Document lifecycle
@@ -390,6 +502,9 @@ class MainWindow(QMainWindow):
         if self.tasks_window is not None:
             self.tasks_window.close()
             self.tasks_window = None
+        if self.events_window is not None:
+            self.events_window.close()
+        self.events_panel.set_document(doc)
         for act in [*self.edit_actions, *self.export_actions, self.copy_act, self.rollup_act,
                     self.status_act, self.legend_act, self.choices_act, self.timeline_act,
                     self.tasks_act]:
@@ -793,18 +908,26 @@ class MainWindow(QMainWindow):
     def export_tasks_csv(self) -> None:
         from fishy.export import write_tasks_csv
 
-        if self.doc and (path := self._data_path("Export tasks as CSV", ".csv",
-                                                 "CSV (*.csv)", "tasks")):
+        self._export_csv("tasks", write_tasks_csv)
+
+    def export_events_csv(self) -> None:
+        from fishy.export import write_events_csv
+
+        self._export_csv("events", write_events_csv)
+
+    def _export_csv(self, what: str, write) -> None:
+        if self.doc and (path := self._data_path(f"Export {what} as CSV", ".csv",
+                                                 "CSV (*.csv)", what)):
             self.details._flush()
             try:
-                write_tasks_csv(self.doc, path)
+                write(self.doc, path)
             except OSError as exc:
-                QMessageBox.warning(self, "Export tasks",
+                QMessageBox.warning(self, f"Export {what}",
                                     f"Couldn't write {path}:\n{exc}\n\nIs it open in another "
                                     "program (e.g. Excel)?")
                 return
-            self.statusBar().showMessage(f"Exported {len(self.doc.tasks)} tasks to {path}",
-                                         5000)
+            self.statusBar().showMessage(f"Exported {len(getattr(self.doc, what))} {what} "
+                                         f"to {path}", 5000)
 
     def open_entry(self, bone_id: int, entry_id: int) -> None:
         if not self.editor_split.isVisible():
@@ -1121,6 +1244,7 @@ def create_sample_project(path: str | Path, display_name: str | None = None
         for cat in cats:
             add(cat, None)
         _add_sample_evidence(repo)
+        _add_sample_events(repo)
     return ProjectDocument(repo)
 
 
@@ -1182,6 +1306,20 @@ def _add_sample_evidence(repo: Repository) -> None:
         "Night shift accounts for most failures, when the HVAC setback is active:\n\n"
         f"![Seal failures by shift](attachment:{att})"))
     repo.conn.execute("UPDATE log_entry SET updated_at = created_at WHERE id = ?", (entry.id,))
+
+
+def _add_sample_events(repo: Repository) -> None:
+    categories = {c.name: c.id for c in repo.event_categories()}
+    for when, category, title, description in (
+            ("2026-09-21T14:00:00Z", "Change", "New film supplier's first lot released", ""),
+            ("2026-09-28T22:00:00Z", "Change", "Night HVAC setback enabled",
+             "Setpoint drops 4 °C between 22:00 and 06:00."),
+            ("2026-10-05T03:20:00Z", "Incident", "First leaking pouches found on Line 3",
+             "Night shift, **17 units** in one hour."),
+            ("2026-10-05T04:10:00Z", "Action", "Line 3 stopped and lot quarantined", ""),
+            ("2026-10-14T13:05:00Z", "Observation", "Press reads about 6 °C low",
+             "Checked against the reference probe.")):
+        repo.add_event(title, when, categories[category], description)
 
 
 def main(argv: list[str] | None = None) -> int:

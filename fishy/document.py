@@ -28,6 +28,8 @@ from PySide6.QtGui import QUndoCommand, QUndoStack
 from fishy.domain import (
     Bone,
     BoneTree,
+    Event,
+    EventCategory,
     Level,
     LogEntry,
     Project,
@@ -56,8 +58,8 @@ from fishy.domain.tasks import (
 from fishy.domain.tasks import task_groups as _task_groups
 from fishy.evidence_offer import EvidenceOffer, level_offer, task_offer
 from fishy.layout import LayoutNode
-from fishy.markdown_render import task_ids
-from fishy.storage import Repository
+from fishy.markdown_render import event_ids, task_ids
+from fishy.storage import Repository, now_utc
 from fishy.storage.repository import RuleError
 from fishy.task_markup import finalize_pending, pending_tasks
 
@@ -95,6 +97,7 @@ class ProjectDocument(QObject):
     choicesChanged = Signal()  # levels or statuses
     logChanged = Signal(int)  # bone id whose evidence log changed
     tasksChanged = Signal()  # any task, task link or task state changed
+    eventsChanged = Signal()  # any event or event category changed
     evidenceOfferChanged = Signal()  # `evidence_offer` appeared, was replaced or cleared
     error = Signal(str)
 
@@ -106,6 +109,7 @@ class ProjectDocument(QObject):
         self.undo_stack = QUndoStack(self)
         self.undo_stack.setUndoLimit(500)
         self.today: Callable[[], date] = date.today  # injectable for tests (overdue)
+        self.now: Callable[[], str] = now_utc  # likewise (upcoming events)
         self.task_rollup = False  # parent causes count their sub-causes' tasks
         self.evidence_offer: EvidenceOffer | None = None
         self._last_edit = self._offer_edit = _Edit()
@@ -140,6 +144,12 @@ class ProjectDocument(QObject):
         self._reload_choices()
         self._reload_bones()
         self._reload_tasks()
+        self._reload_events()
+
+    def _reload_events(self) -> None:
+        self.event_categories: dict[int, EventCategory] = {
+            c.id: c for c in self.repo.event_categories()}
+        self.events: dict[int, Event] = {e.id: e for e in self.repo.events()}  # by time
 
     def _reload_tasks(self) -> None:
         self.task_states: dict[int, TaskState] = {s.id: s for s in self.repo.task_states()}
@@ -286,7 +296,8 @@ class ProjectDocument(QObject):
 
         labels = {"level_rollup": "Change level roll-up", "show_legend": "Toggle legend",
                   "legend_position": "Move legend", "show_status": "Toggle status dots",
-                  "style_preset": "Change style", "problem_statement": "Edit problem statement"}
+                  "style_preset": "Change style", "problem_statement": "Edit problem statement",
+                  "event_gap_hours": "Change timeline gaps"}
         label = next((labels[k] for k in fields if k in labels), "Edit project")
         return self._run(label, do, undo)
 
@@ -506,9 +517,11 @@ class ProjectDocument(QObject):
         self._reload_choices()
         self._reload_bones()
         self._reload_tasks()
+        self._reload_events()
         self.model.refresh_derived()
         self.choicesChanged.emit()
         self.tasksChanged.emit()
+        self.eventsChanged.emit()
         self.changed.emit()
 
     def add_level(self, name: str, color: str, definition: str = "",
@@ -916,6 +929,112 @@ class ProjectDocument(QObject):
         return self._choice_command(
             f"Delete task state “{self.task_states[state_id].name}”",
             lambda: self.repo.delete_task_state(state_id, reassign_to),
+            self.repo.restore_choice)
+
+    # ===================================================================== #
+    # Events
+    # ===================================================================== #
+
+    def ordered_event_categories(self) -> list[EventCategory]:
+        return sorted(self.event_categories.values(), key=lambda c: c.sort_order)
+
+    def event_category(self, event_id: int) -> EventCategory:
+        return self.event_categories[self.events[event_id].category_id]
+
+    def is_event_upcoming(self, event_id: int) -> bool:
+        return self.events[event_id].happened_at > self.now()
+
+    def entries_referencing_event(self, event_id: int) -> list[LogEntry]:
+        return [e for e in self.repo.all_log_entries() if event_id in event_ids(e.body_md)]
+
+    def _after_events(self) -> None:
+        self._reload_events()
+        self.eventsChanged.emit()
+
+    def add_event(self, title: str, happened_at: str, category_id: int | None = None,
+                  description: str = "") -> int | None:
+        """`happened_at` is UTC (see `fishy.event_time`)."""
+        state: dict[str, Any] = {}
+
+        def do() -> None:
+            if "snap" in state:  # redo: same id
+                self.repo.restore_event(state["snap"])
+            else:
+                state["id"] = self.repo.add_event(title, happened_at, category_id, description)
+            self._after_events()
+
+        def undo() -> None:
+            state["snap"] = self.repo.delete_event(state["id"])
+            self._after_events()
+
+        return state["id"] if self._run("Add event", do, undo) else None
+
+    def update_event(self, event_id: int, text: str = "Edit event", **fields: Any) -> bool:
+        state: dict[str, Any] = {}
+
+        def do() -> None:
+            state["old"] = self.repo.update_event(event_id, **fields)
+            self._after_events()
+
+        def undo() -> None:
+            self.repo.update_event(event_id, **state["old"])
+            self._after_events()
+
+        return self._run(text, do, undo)
+
+    def delete_event(self, event_id: int) -> bool:
+        state: dict[str, Any] = {}
+
+        def do() -> None:
+            state["snap"] = self.repo.delete_event(event_id)
+            self._after_events()
+
+        def undo() -> None:
+            self.repo.restore_event(state["snap"])
+            self._after_events()
+
+        return self._run("Delete event", do, undo)
+
+    # ----- event categories ------------------------------------------------ #
+
+    def add_event_category(self, name: str, color: str, index: int | None = None) -> bool:
+        state: dict[str, Any] = {}
+
+        def do() -> int:
+            if "snap" in state:
+                self.repo.restore_choice(state["snap"])
+                return state["id"]
+            state["id"] = self.repo.add_event_category(name, color, index)
+            return state["id"]
+
+        def undo(category_id: int) -> None:
+            other = next(c for c in self.event_categories if c != category_id)
+            state["snap"] = self.repo.delete_event_category(category_id, other)
+
+        return self._choice_command(f"Add event category “{name}”", do, undo)
+
+    def update_event_category(self, category_id: int, **fields: Any) -> bool:
+        return self._choice_command(
+            "Edit event category",
+            lambda: self.repo.update_event_category(category_id, **fields),
+            lambda old: self.repo.update_event_category(category_id, **old))
+
+    def move_event_category(self, category_id: int, new_index: int) -> bool:
+        return self._choice_command(
+            "Reorder event categories",
+            lambda: self.repo.move_event_category(category_id, new_index),
+            lambda old: self.repo.move_event_category(category_id, old))
+
+    def set_default_event_category(self, category_id: int) -> bool:
+        return self._choice_command(
+            "Set default event category",
+            lambda: self.repo.set_default_event_category(category_id),
+            lambda old: self.repo.set_default_event_category(old))
+
+    def delete_event_category(self, category_id: int, reassign_to: int) -> bool:
+        return self._choice_command(
+            f"Delete event category “{self.event_categories[category_id].name}”",
+            lambda: self.repo.delete_event_category(category_id, reassign_to),
             self.repo.restore_choice)
 
     # ===================================================================== #

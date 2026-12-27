@@ -55,7 +55,7 @@ def colors_in(image) -> set[str]:
 @pytest.mark.parametrize("version", [1, 2, 3])
 def test_old_files_upgrade_with_a_backup(tmp_path, version, qapp):
     doc = open_old(tmp_path, version)
-    assert db.schema_version(doc.repo.conn) == db.latest_version() == 4
+    assert db.schema_version(doc.repo.conn) == db.latest_version()
     assert [s.icon for s in doc.ordered_task_states()][:4] == DEFAULTS
     assert (tmp_path / f"v{version}.fishy.bak-v{version}").exists()
     doc.close()

@@ -18,7 +18,7 @@ them through the document, so every edit is undoable and written through.
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QModelIndex, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QIcon, QKeyEvent, QPainter, QPixmap
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -31,19 +31,8 @@ from PySide6.QtWidgets import (
 
 from fishy.document import ProjectDocument
 from fishy.models.bone_tree_model import BoneIdRole, Col, LevelDerivedRole
+from fishy.theme import swatch
 from fishy.views.wheel_guard import no_wheel
-
-
-def swatch(color: str, size: int = 12) -> QIcon:
-    pm = QPixmap(size, size)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(color))
-    p.drawRoundedRect(0, 0, size, size, 3, 3)
-    p.end()
-    return QIcon(pm)
 
 
 class ChoiceDelegate(QStyledItemDelegate):

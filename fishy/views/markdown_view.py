@@ -27,12 +27,14 @@ from fishy import theme
 from fishy.markdown_render import (
     ATTACHMENT_SCHEME,
     BONE_SCHEME,
+    EVENT_SCHEME,
     PENDING_STATES,
     TASK_ICON_PX,
     TASK_ICON_SCHEME,
     TASK_SCHEME,
     TASK_TOGGLE_SCHEME,
     BoneLabel,
+    EventLabel,
     TaskInfo,
     TaskLabel,
     render,
@@ -49,6 +51,7 @@ class MarkdownView(QTextBrowser):
     boneClicked = Signal(int)  # bone id
     taskClicked = Signal(int)  # task id (its title was clicked)
     taskToggled = Signal(int)  # task id (its checkbox symbol was clicked)
+    eventClicked = Signal(int)  # event id
     taskMenuRequested = Signal(int, QPoint)  # task id, global position
 
     def __init__(self, parent=None, auto_height: bool = False) -> None:
@@ -56,7 +59,9 @@ class MarkdownView(QTextBrowser):
         self.load_attachment: AttachmentLoader | None = None
         self.bone_label: BoneLabel | None = None
         self.task_label: TaskLabel | None = None
+        self.event_label: EventLabel | None = None
         self.pending_states: tuple[TaskInfo, TaskInfo] = PENDING_STATES
+        self.links_active = True  # False: links to bones, tasks and events do nothing
         self.auto_height = auto_height
         self._markdown = ""
         self.setOpenLinks(False)
@@ -82,7 +87,7 @@ class MarkdownView(QTextBrowser):
         dark = theme.current().dark
         self.document().setDefaultStyleSheet(stylesheet(dark))
         self.setHtml(render(self._markdown, self.bone_label, dark, self.task_label,
-                            self.pending_states))
+                            self.pending_states, self.event_label))
         self._fit_height()
 
     def rerender(self, *_args) -> None:
@@ -164,12 +169,16 @@ class MarkdownView(QTextBrowser):
         try:
             if scheme == ATTACHMENT_SCHEME:
                 self.imageClicked.emit(int(url.path()))
+            elif not self.links_active and scheme.startswith("fishy-"):
+                pass
             elif scheme == BONE_SCHEME:
                 self.boneClicked.emit(int(url.path()))
             elif scheme == TASK_TOGGLE_SCHEME:
                 self.taskToggled.emit(int(url.path()))
             elif scheme == TASK_SCHEME:
                 self.taskClicked.emit(int(url.path()))
+            elif scheme == EVENT_SCHEME:
+                self.eventClicked.emit(int(url.path()))
             elif scheme in ("http", "https", "mailto"):
                 QDesktopServices.openUrl(url)
         except ValueError:
@@ -178,7 +187,7 @@ class MarkdownView(QTextBrowser):
     def contextMenuEvent(self, e) -> None:
         href = self.anchorAt(e.pos())
         scheme, _, rest = href.partition(":")
-        if scheme in (TASK_SCHEME, TASK_TOGGLE_SCHEME) and rest.isdigit():
+        if self.links_active and scheme in (TASK_SCHEME, TASK_TOGGLE_SCHEME) and rest.isdigit():
             self.taskMenuRequested.emit(int(rest), e.globalPos())
             e.accept()
             return

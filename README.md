@@ -27,6 +27,11 @@ See [requirements.md](requirements.md) for the full specification.
   their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **December 2026 upgrade, phase 5: done.** Events on a visual timeline, true to scale, with long
+  empty stretches shortened. Adds schema v6 (upgrades with a backup, as before).
+- **December 2026 upgrade, phase 4: done.** Events: what happened around the problem, and when,
+  in a table that swaps with the diagram or pops out, linked from evidence with `[[event:N]]`.
+  Adds schema v5 (upgrades with a backup, as before).
 - **December 2026 upgrade, phase 3: done.** Task states are drawn with icons. Adds schema v4
   (older files upgrade with a backup, and older versions of fishy can't open them afterwards).
 - **December 2026 upgrade, phase 2: done.** Changing a level or closing a task offers a
@@ -69,7 +74,8 @@ Keys in the tree (when not typing in a cell):
 | + / − | Expand / collapse |
 
 Window-wide shortcuts: Ctrl+Z / Ctrl+Y undo/redo · Ctrl+F find · Ctrl+Shift+F filter ·
-Ctrl+1 diagram only · Ctrl+2 editor only · Ctrl+3 both · Ctrl+0 fit diagram ·
+Ctrl+1 top pane only · Ctrl+2 editor only · Ctrl+3 both · Ctrl+4 switch between diagram and
+events · Ctrl+0 fit diagram ·
 Ctrl+E zoom to selection · Ctrl+Shift+E export · Ctrl+Shift+C copy diagram image ·
 Ctrl+, settings.
 
@@ -99,6 +105,8 @@ preview beside the editor:
 - **Links to tasks:** **Link task…** inserts `[[task:N]]`, shown as the task's live checkbox and
   title. Click the checkbox to toggle it, right-click for every state, click the title to edit
   the task.
+- **Links to events:** **Link event…** inserts `[[event:N]]`, shown as the event's current title
+  and time. Click it to open the event.
 - **Convert to task:** put the cursor on a `- [ ]` line (or select several) and press
   **Convert to task**. When you save, each becomes a task linked to this cause and the line
   becomes its reference; nothing else in the entry changes. `- [x]` lines become done tasks.
@@ -135,11 +143,39 @@ filter by text, assignee, critical, overdue or unlinked, and **Export CSV…** (
 When you close a task, the offer to record evidence also shows in the window's bottom row.
 **Export ▾ → Export tasks (CSV)…** exports all of them. Deleting a bone keeps its tasks, unlinked.
 Task states (names, colors, checkbox icons, which ones count as done) are edited on the
-**Task states** tab of **Levels & statuses…**.
+**Task states** tab of **Definitions**.
+
+### Events
+
+Events are the noteworthy things that happened around the problem: incidents, changes, tests.
+The **Diagram | Events** switch above the diagram (Ctrl+4) shows them in its place, with the bone
+table and details still below. **Pop out** moves them to their own window, beside the diagram;
+**Put back** returns them.
+
+Each event has a title, one exact date and time (local, to the minute), a category and an
+optional Markdown description. **+ Event** adds one; double-click or Enter edits it, Delete
+deletes it, and right-click also changes its category. Every change can be undone. Events whose
+time hasn't come yet are in italics and marked *(upcoming)*. Search and the category box narrow the
+list, and column headings sort it. Opening an event lists the entries that mention it.
+
+**Table | Timeline** switches between the list and a time axis. They share the selection, the
+search and the category filter. On the timeline:
+
+- The wheel zooms time around the pointer (text stays the same size), dragging moves, and **Fit**
+  (Ctrl+0) shows everything. Shift+wheel moves sideways.
+- Click selects, double-click edits, right-click has the same menu as the table. With the keyboard:
+  ←/→ for the previous or next event, Enter to edit, Delete to delete, + and − to zoom.
+- Stretches without events that are longer than **Shorten gaps over** are drawn as a break labeled with
+  its length; everything else is true to scale. The setting is saved with the project.
+- Upcoming events have hollow markers, on a dashed line to the right of *now*.
+
+Categories (names, colors, order and the default) are edited on the **Event categories** tab of
+**Definitions**. Events belong to the investigation as a whole: they connect to causes only
+through the entries that link to them.
 
 ### Levels, statuses and the legend
 
-- **Levels & statuses…** (second toolbar) edits names, colors, definitions, order and
+- **Definitions** (second toolbar) edits names, colors, definitions, order and
   defaults. Level order is severity (top = most severe), which drives roll-up. Deleting a
   level or status that's in use asks where to move its causes. Each status has a fixed
   meaning (not started / active / blocked / review / done) used for progress summaries.
@@ -173,6 +209,8 @@ has the rest. Suggested names start with today's date, e.g. `2026-12-22_Pump fai
   ready to paste into email, Word or PowerPoint.
 - **Export outline / Copy outline:** the bones as a tab-indented bulleted list with each
   one's level and status, for pasting into reports.
+- **Export tasks (CSV) / Export events (CSV):** one row each, for a spreadsheet. The **Export CSV…**
+  buttons in the Tasks window and the Events view export only the rows shown.
 - **Export project (JSON):** everything in the project, including evidence and images (as
   base64), plus computed numbers and rolled-up levels. For interchange and backup; v1 has no
   import.
@@ -211,25 +249,32 @@ fishy/
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
-                       #   004_task_icons.sql (v4)
+                       #   004_task_icons.sql (v4), 005_events.sql (v5),
+                       #   006_event_gap.sql (v6)
     db.py              # connect, migrate (with backup), integrity checks
     repository.py      # the only code that touches SQL; transactions, stamps, history
   document.py          # ProjectDocument: the single mutation path; undo commands
   models/
     bone_tree_model.py # QAbstractItemModel over the document's caches
     task_table_model.py  # Tasks window table model + filter/sort proxy
+    event_table_model.py # Events table model + filter/sort proxy
   layout/              # pure Python, no Qt: tree in -> positioned lines/labels out
+    event_timeline.py  # events in -> time axis with breaks, label rows, date ticks
   views/
     diagram_view.py    # QGraphicsScene/View renderer: zoom, pan, select, export
     bone_tree_view.py  # tree-grid: keyboard map, level/status dropdown delegates
     details_panel.py   # selected bone: title, level + pin, status, description, stamps
-    choices_dialog.py  # levels & statuses editor, level templates
+    choices_dialog.py  # Definitions: levels, statuses, task states, event categories
     legend.py          # diagram legend (levels + definitions, status key)
     evidence.py        # evidence log cards, entry editor, image viewer, timeline
     evidence_bar.py    # the bar offering a pre-filled entry
     markdown_view.py   # QTextBrowser that renders entries and loads project images
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
-  markdown_render.py   # Markdown -> HTML (tables, task lists, Pygments, bone/task links); no Qt
+    date_input.py      # typing dates the way date fields show them
+    event_timeline.py  # draws the event timeline: zoom, pan, clicks, keys
+    events.py          # events panel, editor, picker, pop-out window
+  markdown_render.py   # Markdown -> HTML (tables, task lists, Pygments, links); no Qt
+  event_time.py        # event times: local <-> UTC
   evidence_offer.py    # pre-filled entries for level changes and closed tasks; no Qt
   task_icons.py        # the icons a task state can use; no Qt
   resources/           # the icon files, with their sources and licenses in CREDITS.md
@@ -239,7 +284,7 @@ fishy/
   project_lock.py      # "already open elsewhere" lock file (FR-7.7)
   export/
     diagram.py         # off-screen export scene, title block, PNG/SVG/PDF/clipboard rendering
-    data.py            # outline text, project JSON, tasks CSV
+    data.py            # outline text, project JSON, tasks and events CSV
     naming.py          # suggested file names
   views/export_dialog.py  # export dialog with live preview
   views/filter_panel.py   # filter drop-down
@@ -248,11 +293,11 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 357 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 469 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,
-                       #   recent projects, locking, tasks
+                       #   recent projects, locking, tasks, events
 ```
 
 ### Data flow

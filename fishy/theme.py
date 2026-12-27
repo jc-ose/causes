@@ -104,8 +104,26 @@ QFrame[separator="true"] {{ color: {t.border}; }}
 QFrame#entryCard {{ background: {t.card}; border: 1px solid {t.border}; border-radius: 6px; }}
 QFrame#entryCard[highlight="true"] {{ border: 1px solid {t.accent}; }}
 QFrame#evidenceBar {{ background: {t.card}; border: 1px solid {t.accent}; border-radius: 6px; }}
+QToolButton[switch="true"] {{ border: 1px solid {t.border}; border-radius: 3px;
+    padding: 3px 5px; }}
+QToolButton[switch="true"]:checked {{ background: {t.accent}; color: #ffffff; }}
 QToolTip {{ color: {t.text}; background: {t.tooltip_base}; border: 1px solid {t.border}; }}
 """
+
+
+def swatch(color: str, size: int = 12) -> QIcon:
+    """A rounded square in a level's, status's or category's color."""
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(color))
+    p.drawRoundedRect(0, 0, size, size, 3, 3)
+    p.end()
+    icon = QIcon(pm)
+    icon.addPixmap(pm, QIcon.Mode.Selected)  # else Qt tints it on a selected row
+    return icon
 
 
 # 16, 18, 20 and 24 px at 100-200% display scaling, so nothing is resized and blurred.

@@ -1,4 +1,4 @@
-"""Levels & statuses editor (FR-3.1 – 3.6, FR-3a.1 – 3a.3).
+"""Definitions: levels, statuses, task states and event categories (FR-3.1 – 3.6, FR-3a.1 – 3a.3).
 
 Every change applies immediately through the document (so it's undoable and
 written through), and the diagram and legend update live behind the dialog.
@@ -53,11 +53,15 @@ ROLE_LABELS = {
 SYMBOL_SUGGESTIONS = "☐ ◐ ◔ ⊘ ⏸ ☑ ✔ ✖ ★ ?".split()
 HINTS = {"level": "Top = most severe. Order drives level roll-up.",
          "status": "Order sets how statuses are listed.",
-         "task_state": "Order sets the cycle order (Ctrl+Shift+Enter)."}
+         "task_state": "Order sets the cycle order (Ctrl+Shift+Enter).",
+         "event_category": "Order sets how categories are listed."}
+LABELS = {"level": "level", "status": "status", "task_state": "task state",
+          "event_category": "event category"}
+USERS = {"level": "cause", "status": "cause", "task_state": "task", "event_category": "event"}
 
 
 class _ChoiceTab(QWidget):
-    """List + form editor for one kind of choice ("level", "status" or "task_state")."""
+    """List + form editor for one kind of choice: a key of `LABELS`."""
 
     def __init__(self, doc: ProjectDocument, kind: str, parent=None) -> None:
         super().__init__(parent)
@@ -65,9 +69,10 @@ class _ChoiceTab(QWidget):
         self.kind = kind
         self.is_level = kind == "level"
         self.is_task_state = kind == "task_state"
-        # document methods for this kind: add/update/move/set_default/delete
-        prefix = {"level": "level", "status": "status", "task_state": "task_state"}[kind]
-        self._ops = {op: getattr(doc, f"{op}_{prefix}")
+        self.is_event_category = kind == "event_category"
+        self.has_role = not (self.is_level or self.is_event_category)
+        # document methods for this kind
+        self._ops = {op: getattr(doc, f"{op}_{kind}")
                      for op in ("update", "move", "set_default", "delete")}
 
         layout = QHBoxLayout(self)
@@ -139,7 +144,7 @@ class _ChoiceTab(QWidget):
             self.eliminated = QCheckBox("Means “eliminated” (drawn dimmed and struck through)")
             self.eliminated.toggled.connect(self._eliminated_toggled)
             form.addRow("", self.eliminated)
-        else:
+        if self.has_role:
             self.role = no_wheel(QComboBox())
             for role, label in ROLE_LABELS.items():
                 self.role.addItem(label, role)
@@ -149,8 +154,7 @@ class _ChoiceTab(QWidget):
                                  "toggles between the default and the first done state")
             self.role.activated.connect(self._role_chosen)
             form.addRow("Meaning", self.role)
-        self.default_box = QCheckBox("Default for new tasks" if self.is_task_state
-                                     else "Default for new causes")
+        self.default_box = QCheckBox(f"Default for new {USERS[kind]}s")
         self.default_box.toggled.connect(self._default_toggled)
         form.addRow("", self.default_box)
         self.usage = QLabel()
@@ -171,6 +175,8 @@ class _ChoiceTab(QWidget):
     def _choices(self):
         if self.is_task_state:
             return self.doc.ordered_task_states()
+        if self.is_event_category:
+            return self.doc.ordered_event_categories()
         return self.doc.ordered_levels() if self.is_level else self.doc.ordered_statuses()
 
     def _current(self):
@@ -181,6 +187,8 @@ class _ChoiceTab(QWidget):
     def _usage_count(self, choice_id: int) -> int:
         if self.is_task_state:
             return sum(1 for t in self.doc.tasks.values() if t.state_id == choice_id)
+        if self.is_event_category:
+            return sum(1 for e in self.doc.events.values() if e.category_id == choice_id)
         attr = "level_id" if self.is_level else "status_id"
         return sum(1 for b in self.doc.tree.bones.values() if getattr(b, attr) == choice_id)
 
@@ -234,7 +242,7 @@ class _ChoiceTab(QWidget):
             self.eliminated.blockSignals(True)
             self.eliminated.setChecked(ch.eliminated)
             self.eliminated.blockSignals(False)
-        else:
+        if self.has_role:
             self.role.setCurrentIndex(self.role.findData(ch.role))
         if self.is_task_state:
             if switched or not self.symbol_edit.isModified():
@@ -246,7 +254,7 @@ class _ChoiceTab(QWidget):
             self.icon.setCurrentIndex(self.icon.findData(shown) if shown else len(ICONS))
             self.form.setRowVisible(self.symbol_row, shown is None)
         n = self._usage_count(ch.id)
-        noun = "task" if self.is_task_state else "cause"
+        noun = USERS[self.kind]
         self.usage.setText(f"Used by {n} {noun}{'s' if n != 1 else ''}"
                            + (" (directly)" if self.is_level else ""))
 
@@ -328,7 +336,7 @@ class _ChoiceTab(QWidget):
             self._ops["set_default"](ch.id)
 
     def _add(self) -> None:
-        label = {"level": "level", "status": "status", "task_state": "task state"}[self.kind]
+        label = LABELS[self.kind]
         name, ok = QInputDialog.getText(self, f"Add {label}", f"Name of the new {label}:")
         if not ok or not name.strip():
             return
@@ -339,6 +347,8 @@ class _ChoiceTab(QWidget):
         elif self.is_task_state:
             self.doc.add_task_state(name.strip(), "#607d8b", "◔", StatusRole.ACTIVE,
                                     index=index, icon=NEW_STATE_ICON)
+        elif self.is_event_category:
+            self.doc.add_event_category(name.strip(), "#607d8b", index=index)
         else:
             self.doc.add_status(name.strip(), "#607d8b", StatusRole.ACTIVE, index=index)
         self.list.setCurrentRow(index if index is not None else self.list.count() - 1)
@@ -354,7 +364,7 @@ class _ChoiceTab(QWidget):
         n = self._usage_count(ch.id)
         target = others[0]
         if n:  # FR-3.4 / FR-3a.3: reassign bones (or tasks) that use it
-            noun = "task" if self.is_task_state else "cause"
+            noun = USERS[self.kind]
             names = [c.name for c in others]
             choice, ok = QInputDialog.getItem(
                 self, f"Reassign {noun}s",
@@ -393,6 +403,8 @@ class ChoicesDialog(QDialog):
         self.tabs.addTab(self.status_tab, "Statuses")
         self.task_states_tab = _ChoiceTab(doc, "task_state")
         self.tabs.addTab(self.task_states_tab, "Task states")
+        self.event_categories_tab = _ChoiceTab(doc, "event_category")
+        self.tabs.addTab(self.event_categories_tab, "Event categories")
         layout.addWidget(self.tabs, 1)
 
         bottom = QHBoxLayout()

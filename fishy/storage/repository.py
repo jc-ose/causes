@@ -32,6 +32,8 @@ from fishy.domain import (
     DEFAULT_STATUSES,
     Attachment,
     Bone,
+    Event,
+    EventCategory,
     Level,
     LogEntry,
     Project,
@@ -94,6 +96,15 @@ def _task(r: sqlite3.Row, bone_ids: list[int]) -> Task:
                 created_by=r["created_by"], updated_by=r["updated_by"])
 
 
+def _event_category(r: sqlite3.Row) -> EventCategory:
+    return EventCategory(r["id"], r["name"], r["color"], r["sort_order"], bool(r["is_default"]))
+
+
+def _event(r: sqlite3.Row) -> Event:
+    return Event(r["id"], r["title"], r["happened_at"], r["category_id"], r["description"],
+                 r["created_at"], r["updated_at"], r["created_by"], r["updated_by"])
+
+
 def _entry(r: sqlite3.Row) -> LogEntry:
     return LogEntry(id=r["id"], bone_id=r["bone_id"], position=r["position"],
                     body_md=r["body_md"], title=r["title"], created_at=r["created_at"],
@@ -104,11 +115,13 @@ def _entry(r: sqlite3.Row) -> LogEntry:
 class Repository:
     BONE_FIELDS = {"title", "description", "level_id", "level_pinned", "status_id", "collapsed"}
     PROJECT_FIELDS = {"name", "problem_statement", "style_preset", "level_rollup",
-                      "show_legend", "legend_position", "show_status"}
+                      "show_legend", "legend_position", "show_status", "event_gap_hours"}
     LEGEND_POSITIONS = ("bottom-left", "bottom-right", "right")
     LEVEL_FIELDS = {"name", "color", "definition", "eliminated"}
     STATUS_FIELDS = {"name", "color", "role", "icon"}
     TASK_STATE_FIELDS = {"name", "color", "symbol", "role", "icon"}
+    EVENT_CATEGORY_FIELDS = {"name", "color"}
+    EVENT_FIELDS = {"title", "happened_at", "category_id", "description"}
     TASK_FIELDS = {"title", "notes", "state_id", "assignee", "due_date", "critical"}
 
     def __init__(self, conn: sqlite3.Connection, path: Path | None = None) -> None:
@@ -267,6 +280,7 @@ class Repository:
                        show_legend=bool(r["show_legend"]),
                        legend_position=r["legend_position"],
                        show_status=bool(r["show_status"]),
+                       event_gap_hours=r["event_gap_hours"],
                        created_at=r["created_at"], updated_at=r["updated_at"])
 
     def update_project(self, **fields: Any) -> dict[str, Any]:
@@ -380,8 +394,35 @@ class Repository:
                                  (excluding,)).fetchone():
             raise RuleError("At least one task state must count as done.")
 
+    # ----- event categories ------------------------------------------------ #
+
+    def event_categories(self) -> list[EventCategory]:
+        return [_event_category(r) for r in self.conn.execute(
+            "SELECT * FROM event_category ORDER BY sort_order")]
+
+    def default_event_category_id(self) -> int:
+        return self.conn.execute("SELECT id FROM event_category ORDER BY is_default DESC, "
+                                 "sort_order LIMIT 1").fetchone()["id"]
+
+    def add_event_category(self, name: str, color: str, index: int | None = None) -> int:
+        return self._add_choice("event_category", index, dict(name=name, color=color))
+
+    def update_event_category(self, category_id: int, **fields: Any) -> dict[str, Any]:
+        self._check_fields(fields, self.EVENT_CATEGORY_FIELDS)
+        return self._update_logged("event_category", category_id, fields)
+
+    def move_event_category(self, category_id: int, new_index: int) -> int:
+        return self._move_choice("event_category", category_id, new_index)
+
+    def set_default_event_category(self, category_id: int) -> int:
+        return self._set_default("event_category", category_id)
+
+    def delete_event_category(self, category_id: int, reassign_to: int) -> Snapshot:
+        return self._delete_choice("event_category", "category_id", category_id, reassign_to,
+                                   ref_table="event")
+
     def restore_choice(self, snap: Snapshot) -> None:
-        """Undo `delete_level` / `delete_status` / `delete_task_state`."""
+        """Undo any of the `delete_…` methods above."""
         table, column = snap["meta"][0]["table"], snap["meta"][0]["column"]
         row = snap["row"][0]
         with self.tx():
@@ -440,7 +481,7 @@ class Repository:
         with self.tx():
             count = self.conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
             if count <= 1:
-                raise RuleError(f"At least one {table} is required.")
+                raise RuleError(f"At least one {table.replace('_', ' ')} is required.")
             row = _row(self.conn.execute(f"SELECT * FROM {table} WHERE id = ?",
                                          (row_id,)).fetchone())
             if row is None or not self.conn.execute(
@@ -958,6 +999,73 @@ class Repository:
                                row["created_by"]))
             self._history("link", "task_link", row["task_id"], None,
                           {"bone_id": row["bone_id"]})
+
+    # ===================================================================== #
+    # Events
+    # ===================================================================== #
+
+    def events(self) -> list[Event]:
+        return [_event(r) for r in self.conn.execute(
+            "SELECT * FROM event ORDER BY happened_at, id")]
+
+    def _clean_event_fields(self, fields: dict[str, Any]) -> dict[str, Any]:
+        out = dict(fields)
+        if "title" in out:
+            out["title"] = (out["title"] or "").strip()
+            if not out["title"]:
+                raise RuleError("An event needs a title.")
+        if "happened_at" in out:
+            try:
+                when = datetime.fromisoformat(out["happened_at"] or "")
+                if when.tzinfo is None:
+                    raise ValueError("no time zone")
+            except ValueError:
+                raise RuleError("An event needs a date and time.") from None
+            # One format for all, so that times sort and compare as text.
+            out["happened_at"] = when.astimezone(UTC).isoformat(
+                timespec="milliseconds").replace("+00:00", "Z")
+        if "category_id" in out and not self.conn.execute(
+                "SELECT 1 FROM event_category WHERE id = ?", (out["category_id"],)).fetchone():
+            raise RuleError("Unknown event category.")
+        if "description" in out:
+            out["description"] = out["description"] or ""
+        return out
+
+    def add_event(self, title: str, happened_at: str, category_id: int | None = None,
+                  description: str = "") -> int:
+        with self.tx():
+            values = self._clean_event_fields(dict(
+                title=title, happened_at=happened_at, description=description,
+                category_id=category_id or self.default_event_category_id()))
+            ts = now_utc()
+            values.update(created_at=ts, updated_at=ts, created_by=self.user_id,
+                          updated_by=self.user_id)
+            event_id = self._insert_row("event", values)
+            self._history("create", "event", event_id, None, values)
+        return event_id
+
+    def update_event(self, event_id: int, **fields: Any) -> dict[str, Any]:
+        """Change event fields; returns the old values (for undo)."""
+        self._check_fields(fields, self.EVENT_FIELDS)
+        with self.tx():
+            return self._update_logged("event", event_id, self._clean_event_fields(fields))
+
+    def delete_event(self, event_id: int) -> Snapshot:
+        with self.tx():
+            row = _row(self.conn.execute("SELECT * FROM event WHERE id = ?",
+                                         (event_id,)).fetchone())
+            if row is None:
+                raise KeyError(event_id)
+            self.conn.execute("DELETE FROM event WHERE id = ?", (event_id,))
+            self._history("delete", "event", event_id, row, None)
+        return {"event": [row]}
+
+    def restore_event(self, snap: Snapshot) -> None:
+        """Undo `delete_event`, with the same id."""
+        with self.tx():
+            row = snap["event"][0]
+            self._insert_row("event", row)
+            self._history("restore", "event", row["id"], None, row)
 
     # ===================================================================== #
     # Low-level helpers

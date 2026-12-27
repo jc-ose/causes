@@ -56,6 +56,8 @@ from fishy.domain import TaskState
 from fishy.domain.tasks import default_state_id, done_state_id
 from fishy.markdown_render import TaskInfo, TaskLabel, summary_line
 from fishy.models.bone_tree_model import local_time
+from fishy.views.date_input import typed_dates
+from fishy.views.events import event_label_fn
 from fishy.views.wheel_guard import no_wheel
 
 
@@ -215,7 +217,7 @@ class TaskEditor(QDialog):
         self.assignee.lineEdit().editingFinished.connect(self._commit_assignee)
         self.assignee.activated.connect(lambda _i: self._commit_assignee())
         form.addRow("Assignee", self.assignee)
-        self.due = no_wheel(QDateEdit())
+        self.due = typed_dates(no_wheel(QDateEdit()))
         self.due.setCalendarPopup(True)
         self.due.setDisplayFormat("yyyy-MM-dd")
         self.due.dateChanged.connect(self._commit_due)
@@ -310,7 +312,8 @@ class TaskEditor(QDialog):
         self.refs.clear()
         info = task_info_fn(self.doc)
         for e in self.doc.entries_referencing_task(self.task_id):
-            text = e.title or summary_line(e.body_md, task_label=info) or "(entry)"
+            text = e.title or summary_line(e.body_md, task_label=info,
+                                           event_label=event_label_fn(self.doc)) or "(entry)"
             item = QListWidgetItem(f"{_bone_label(self.doc, e.bone_id)} — {text}")
             item.setData(Qt.ItemDataRole.UserRole, (e.bone_id, e.id))
             self.refs.addItem(item)
@@ -750,7 +753,7 @@ class _AssigneeDelegate(QStyledItemDelegate):
 
 class _DueDelegate(QStyledItemDelegate):
     def createEditor(self, parent, option, index):
-        edit = no_wheel(QDateEdit(parent))
+        edit = typed_dates(no_wheel(QDateEdit(parent)))
         edit.setCalendarPopup(True)
         edit.setDisplayFormat("yyyy-MM-dd")
         edit.setMinimumDate(NO_DATE)

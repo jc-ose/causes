@@ -5,7 +5,7 @@ tables, task lists and strikethrough, and fenced code blocks with Pygments
 syntax highlighting. Raw HTML in the source is disabled, so pasted text can't
 inject markup.
 
-Two fishy-specific link forms:
+The fishy-specific link forms:
 
 * ``![caption](attachment:42)`` — an image stored in the project (FR-5.3).
   Rendered as a clickable preview; the viewer loads the bytes by id.
@@ -16,7 +16,10 @@ Two fishy-specific link forms:
   ``fishy-task-toggle:`` link, in the state's color) and its current title (a
   ``fishy-task:`` link, struck through when done). ``[[task:new]]`` /
   ``[[task:new:x]]`` mark a checkbox line waiting to become a task when its entry
-  is saved. Both are parsed by an inline rule, so they stay literal inside code.
+  is saved.
+* ``[[event:3]]`` — an event by its stable id: its current title and time, as a
+  ``fishy-event:`` link. Tasks and events are parsed by inline rules, so they stay
+  literal inside code.
 
 QTextBrowser understands only a subset of HTML/CSS, so the output uses inline
 styles and table attributes rather than stylesheets for anything that matters.
@@ -48,6 +51,8 @@ TASK_ICON_SCHEME = "fishy-task-icon"
 TASK_ICON_PX = 18
 TASK_REF = re.compile(r"\[\[task:(\d+)\]\]")
 _TASK_TOKEN = re.compile(r"\[\[task:(?:(\d+)|new(:x)?)\]\]")
+EVENT_SCHEME = "fishy-event"
+EVENT_REF = re.compile(r"\[\[event:(\d+)\]\]")
 ATTACHMENT_REF = re.compile(r"!\[([^\]]*)\]\(attachment:(\d+)\)")
 
 
@@ -108,6 +113,7 @@ class TaskInfo:
 # What `[[task:new]]` and `[[task:new:x]]` show when no project says otherwise.
 PENDING_STATES = (TaskInfo("☐", "#888888", "", False), TaskInfo("☑", "#888888", "", True))
 TaskLabel = Callable[[int], TaskInfo | None]  # task id -> info (None if deleted)
+EventLabel = Callable[[int], str | None]  # event id -> "Title (time)" (None if deleted)
 
 _formatters: dict[str, HtmlFormatter] = {}
 
@@ -193,6 +199,25 @@ def _render_task_ref(self, tokens, idx, options, env) -> str:
     return f"{symbol} {'<s>' + title + '</s>' if info.done else title}"
 
 
+def _event_ref_rule(state, silent: bool) -> bool:
+    m = EVENT_REF.match(state.src, state.pos)
+    if m is None:
+        return False
+    if not silent:
+        state.push("event_ref", "", 0).meta = {"id": int(m.group(1))}
+    state.pos = m.end()
+    return True
+
+
+def _render_event_ref(self, tokens, idx, options, env) -> str:
+    event_id = tokens[idx].meta["id"]
+    label = env.get("event_label")
+    text = label(event_id) if label else None
+    if text is None:
+        return f"<s>deleted event #{event_id}</s>"
+    return f'<a href="{EVENT_SCHEME}:{event_id}">{html.escape(text)}</a>'
+
+
 def _make_parser() -> MarkdownIt:
     md = MarkdownIt("commonmark", {"html": False})
     md.enable(["table", "strikethrough"])
@@ -202,6 +227,8 @@ def _make_parser() -> MarkdownIt:
     md.add_render_rule("code_block", _render_code_block)
     md.inline.ruler.before("link", "task_ref", _task_ref_rule)
     md.add_render_rule("task_ref", _render_task_ref)
+    md.inline.ruler.before("link", "event_ref", _event_ref_rule)
+    md.add_render_rule("event_ref", _render_event_ref)
     return md
 
 
@@ -227,9 +254,11 @@ def expand_bone_refs(md: str, bone_label: BoneLabel | None) -> str:
 
 def render(md: str, bone_label: BoneLabel | None = None, dark: bool = False,
            task_label: TaskLabel | None = None,
-           pending_states: tuple[TaskInfo, TaskInfo] = PENDING_STATES) -> str:
+           pending_states: tuple[TaskInfo, TaskInfo] = PENDING_STATES,
+           event_label: EventLabel | None = None) -> str:
     """Render entry markdown to QTextBrowser-friendly HTML."""
-    env = {"dark": dark, "task_label": task_label, "pending_states": pending_states}
+    env = {"dark": dark, "task_label": task_label, "pending_states": pending_states,
+           "event_label": event_label}
     out = _parser.render(expand_bone_refs(md or "", bone_label), env)
     out = _CHECKBOX.sub(lambda m: "☑ " if "checked" in m.group(0) else "☐ ", out)
     # The checkbox replaces the bullet in task lists.
@@ -247,23 +276,37 @@ def _task_title(task_label: TaskLabel | None, m: re.Match) -> str:
     return info.title if info else f"task #{m.group(1)}"
 
 
-# "\\*" and the like, held aside as private-use characters while markers are stripped.
+# "\\\\*" and the like, and the names of linked things, held aside as private-use characters
+# while markers are stripped.
 _ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
 _HELD = re.compile("[\ue021-\ue07e]")
+_PUNCTUATION = re.compile(r"[!-/:-@\[-`{-~]")
+
+
+def _hold(text: str) -> str:
+    return _PUNCTUATION.sub(lambda m: chr(0xE000 + ord(m.group())), text)
+
+
+def _event_text(event_label: EventLabel | None, event_id: int) -> str:
+    if event_label is None:
+        return f"event #{event_id}"
+    return event_label(event_id) or f"deleted event #{event_id}"
 
 
 def summary_line(md: str, bone_label: BoneLabel | None = None, limit: int = 140,
-                 task_label: TaskLabel | None = None) -> str:
+                 task_label: TaskLabel | None = None,
+                 event_label: EventLabel | None = None) -> str:
     """First meaningful line as plain text (collapsed entries, timeline, FR-5.1b)."""
     text = ATTACHMENT_REF.sub(lambda m: f"[image: {m.group(1) or 'image'}]", md or "")
-    text = _TASK_TOKEN.sub(lambda m: _task_title(task_label, m), text)
-    text = BONE_REF.sub(lambda m: (bone_label(int(m.group(1))) if bone_label else None)
-                        or f"bone #{m.group(1)}", text)
+    text = _TASK_TOKEN.sub(lambda m: _hold(_task_title(task_label, m)), text)
+    text = EVENT_REF.sub(lambda m: _hold(_event_text(event_label, int(m.group(1)))), text)
+    text = BONE_REF.sub(lambda m: _hold((bone_label(int(m.group(1))) if bone_label else None)
+                                        or f"bone #{m.group(1)}"), text)
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("```") or set(line) <= set("-|: "):
             continue
-        line = _ESCAPED.sub(lambda m: chr(0xE000 + ord(m.group(1))), line)
+        line = _ESCAPED.sub(lambda m: _hold(m.group(1)), line)
         line = re.sub(r"^(#+|[-*+]|\d+\.|>)\s+", "", line)
         line = re.sub(r"^\[[ xX]\]\s+", "", line)
         line = re.sub(r"[*_`~]", "", line)
@@ -276,6 +319,11 @@ def summary_line(md: str, bone_label: BoneLabel | None = None, limit: int = 140,
 def task_ids(md: str) -> list[int]:
     """Ids of the tasks referenced by an entry, distinct, in order of appearance."""
     return list(dict.fromkeys(int(m.group(1)) for m in TASK_REF.finditer(md or "")))
+
+
+def event_ids(md: str) -> list[int]:
+    """Ids of the events referenced by an entry, distinct, in order of appearance."""
+    return list(dict.fromkeys(int(m.group(1)) for m in EVENT_REF.finditer(md or "")))
 
 
 def attachment_ids(md: str) -> list[int]:
