@@ -1,8 +1,7 @@
 """Events: the noteworthy things that happened around the problem.
 
-* `EventsPanel` — the events, as a table or a timeline that share a selection. It
-  fills the main window's top pane in place of the diagram, or sits in an `EventsWindow`
-  when popped out.
+* `EventsPanel` — events mode: a timeline, a table and the current event's details, which
+  share a selection. It fills the main window, or sits in an `EventsWindow` when popped out.
 * `EventEditor` — add or edit one event. Nothing is saved until Save, so a new event
   never exists with a made-up time.
 * `pick_event` / `open_event_editor` — used by evidence entries that mention events.
@@ -11,13 +10,13 @@
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QDate, QDateTime, QEvent, QSize, Qt, QTime, QTimer, QTimeZone, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QButtonGroup,
     QComboBox,
     QDateTimeEdit,
     QDialog,
@@ -29,13 +28,15 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QStackedWidget,
+    QSplitter,
     QTableView,
     QTabWidget,
+    QToolBar,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -43,6 +44,7 @@ from PySide6.QtWidgets import (
 
 from fishy import theme
 from fishy.document import ProjectDocument
+from fishy.domain import Event
 from fishy.event_time import DISPLAY, event_time, to_local, to_utc
 from fishy.markdown_render import EventLabel, summary_line
 from fishy.models.bone_tree_model import local_time
@@ -54,6 +56,7 @@ from fishy.models.event_table_model import (
 )
 from fishy.views.date_input import typed_dates
 from fishy.views.event_timeline import EventTimelineView
+from fishy.views.switch import Switch
 from fishy.views.wheel_guard import no_wheel
 
 UPCOMING_CHECK_MS = 15_000
@@ -77,8 +80,8 @@ def pick_event(doc: ProjectDocument, parent: QWidget | None) -> int | None:
 
     if not doc.events:
         QMessageBox.information(parent, "Link event",
-                                "There are no events yet. Add them in the Events view, above "
-                                "the bone table.")
+                                "There are no events yet. Add them in Events (Ctrl+4 in the "
+                                "main window).")
         return None
     items = [(f"{event_time(e.happened_at)}  {doc.event_category(e.id).name}: {e.title}", e.id,
               theme.swatch(doc.event_category(e.id).color))
@@ -99,6 +102,142 @@ def confirm_delete_event(doc: ProjectDocument, event_id: int, parent: QWidget | 
     return doc.delete_event(event_id)
 
 
+def fill_mentions(widget: QListWidget, doc: ProjectDocument, event_id: int) -> None:
+    """List the log entries that mention an event; each item holds (bone id, entry id)."""
+    from fishy.views.evidence import bone_label_fn
+    from fishy.views.tasks import task_info_fn
+
+    label, tasks = bone_label_fn(doc), task_info_fn(doc)
+    for e in doc.entries_referencing_event(event_id):
+        text = e.title or summary_line(e.body_md, label, task_label=tasks,
+                                       event_label=event_label_fn(doc))
+        item = QListWidgetItem(f"{label(e.bone_id)} — {text or '(entry)'}")
+        item.setData(Qt.ItemDataRole.UserRole, (e.bone_id, e.id))
+        widget.addItem(item)
+
+
+# =========================================================================== #
+# Details
+# =========================================================================== #
+
+
+class EventDetails(QWidget):
+    """The current event, to read; **Edit…** opens the editor."""
+
+    editRequested = Signal()
+    openEntry = Signal(int, int)  # bone id, entry id
+    boneClicked = Signal(int)
+
+    TITLE_CHARS = 160
+
+    def __init__(self, parent=None) -> None:
+        from fishy.views.evidence_bar import EvidenceBar  # it imports this module
+
+        super().__init__(parent)
+        self.doc: ProjectDocument | None = None
+        self.event_id: int | None = None
+        self.view: QWidget | None = None  # the description; one per document
+        outer = QVBoxLayout(self)
+        self.hint = QLabel("Select an event to see its details.")
+        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.hint.setWordWrap(True)
+        theme.mark(self.hint, muted=True)
+        outer.addWidget(self.hint, 1)
+        self.body = QWidget()
+        outer.addWidget(self.body, 1)
+        layout = QVBoxLayout(self.body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        row = QHBoxLayout()
+        self.title = QLabel()
+        self.title.setTextFormat(Qt.TextFormat.PlainText)
+        self.title.setWordWrap(True)
+        font = self.title.font()
+        font.setBold(True)
+        font.setPointSizeF(font.pointSizeF() + 2)
+        self.title.setFont(font)
+        row.addWidget(self.title, 1)
+        self.edit_btn = QPushButton("Edit…")
+        self.edit_btn.clicked.connect(self.editRequested)
+        row.addWidget(self.edit_btn, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(row)
+        self.when = QLabel()
+        self.when.setTextFormat(Qt.TextFormat.RichText)
+        self.when.setWordWrap(True)
+        layout.addWidget(self.when)
+        self.text_box = QVBoxLayout()
+        layout.addLayout(self.text_box, 1)
+        self.refs_label = QLabel()
+        layout.addWidget(self.refs_label)
+        self.refs = QListWidget()
+        self.refs.setMaximumHeight(110)
+        self.refs.setToolTip("Double-click to go to the entry")
+        self.refs.itemActivated.connect(
+            lambda item: self.openEntry.emit(*item.data(Qt.ItemDataRole.UserRole)))
+        layout.addWidget(self.refs)
+        self.stamps = QLabel()
+        self.stamps.setWordWrap(True)
+        theme.mark(self.stamps, muted=True, small=True)
+        layout.addWidget(self.stamps)
+        self.body.hide()
+        # For a task closed from the description; last, so that showing it moves nothing.
+        self.offer_bar = EvidenceBar()
+        self.offer_bar.recorded.connect(self.openEntry)
+        outer.addWidget(self.offer_bar)
+
+    def show_event(self, doc: ProjectDocument | None, event_id: int | None) -> None:
+        from fishy.views.evidence import make_markdown_view
+
+        if doc is not self.doc:
+            if self.view is not None:
+                self.view.deleteLater()
+                self.view = None
+            self.doc = doc
+            self.offer_bar.set_document(doc)
+        event = doc.events.get(event_id) if doc is not None else None
+        self.hint.setVisible(event is None)
+        self.body.setVisible(event is not None)
+        same = event is not None and event.id == self.event_id
+        self.event_id = event.id if event else None
+        if event is None:
+            return
+        if self.view is None:
+            self.view = make_markdown_view(doc, parent=self.body)
+            self.view.boneClicked.connect(self.boneClicked)
+            self.text_box.addWidget(self.view)
+        category = doc.event_category(event.id)
+        title = event.title
+        if len(title) > self.TITLE_CHARS:
+            title = title[:self.TITLE_CHARS - 1].rstrip() + "…"
+        # A long word may break anywhere, or it would force the window wider.
+        self.title.setText(re.sub(r"(\S{20})(?=\S)", "\\1\u200b", title))
+        self.title.setToolTip(html.escape(event.title))
+        self.when.setText(
+            f'{event_time(event.happened_at)} &nbsp;<span style="color: {category.color};">●'
+            f'</span>&nbsp;{html.escape(category.name)}'
+            + (" &nbsp;<i>upcoming</i>" if doc.is_event_upcoming(event.id) else ""))
+        text = event.description or "*No description.*"
+        if same and text == self.view.markdown():
+            self.view.rerender()  # keeps its place
+        else:
+            self.view.set_markdown(text)
+        chosen = self.refs.currentRow()
+        self.refs.clear()
+        fill_mentions(self.refs, doc, event.id)
+        self.refs.setCurrentRow(min(chosen, self.refs.count() - 1))
+        self.refs.setVisible(self.refs.count() > 0)
+        self.refs_label.setText("Referenced in" if self.refs.count() else
+                                "Not referenced in any evidence entry")
+        self.stamps.setText(stamps_text(doc, event))
+
+
+def stamps_text(doc: ProjectDocument, event: Event) -> str:
+    users = doc.repo.users()
+    by, last = (users[u].display_name if u in users else "?"
+                for u in (event.created_by, event.updated_by))
+    return (f"Created {local_time(event.created_at)} by {by} · "
+            f"Updated {local_time(event.updated_at)} by {last}")
+
+
 # =========================================================================== #
 # Editor
 # =========================================================================== #
@@ -108,6 +247,7 @@ class EventEditor(QDialog):
     """Add (`event_id` None) or edit one event, saved as a single undo step."""
 
     openEntry = Signal(int, int)  # bone id, entry id
+    showRequested = Signal(int)  # show this event in events mode
 
     def __init__(self, doc: ProjectDocument, event_id: int | None = None, parent=None) -> None:
         from fishy.views.evidence import make_markdown_view  # it imports this module
@@ -162,11 +302,7 @@ class EventEditor(QDialog):
             layout.addWidget(QLabel("Referenced in"))
             layout.addWidget(self.refs)
             self._fill_refs()
-            users = doc.repo.users()
-            by, last = (users[u].display_name if u in users else "?"
-                        for u in (event.created_by, event.updated_by))
-            stamps = QLabel(f"Created {local_time(event.created_at)} by {by} · "
-                            f"Updated {local_time(event.updated_at)} by {last}")
+            stamps = QLabel(stamps_text(doc, event))
             theme.mark(stamps, muted=True, small=True)
             layout.addWidget(stamps)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save
@@ -174,6 +310,11 @@ class EventEditor(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         self.save_btn = buttons.button(QDialogButtonBox.StandardButton.Save)
+        self.show_btn = buttons.addButton("Show in Events",
+                                          QDialogButtonBox.ButtonRole.ActionRole)
+        self.show_btn.setAutoDefault(False)
+        self.show_btn.setVisible(False)  # `open_event_editor` decides
+        self.show_btn.clicked.connect(self._show_chosen)
         self.title.textChanged.connect(self._title_changed)
         self._title_changed()
         layout.addWidget(buttons)
@@ -190,16 +331,7 @@ class EventEditor(QDialog):
                                       or "*Nothing written yet.*")
 
     def _fill_refs(self) -> None:
-        from fishy.views.evidence import bone_label_fn
-        from fishy.views.tasks import task_info_fn
-
-        label, tasks = bone_label_fn(self.doc), task_info_fn(self.doc)
-        for e in self.doc.entries_referencing_event(self.event_id):
-            text = e.title or summary_line(e.body_md, label, task_label=tasks,
-                                           event_label=event_label_fn(self.doc))
-            item = QListWidgetItem(f"{label(e.bone_id)} — {text or '(entry)'}")
-            item.setData(Qt.ItemDataRole.UserRole, (e.bone_id, e.id))
-            self.refs.addItem(item)
+        fill_mentions(self.refs, self.doc, self.event_id)
 
     def _values(self) -> dict:
         return dict(title=self.title.text().strip(), happened_at=to_utc(self.when.dateTime()),
@@ -242,6 +374,11 @@ class EventEditor(QDialog):
             return True
         return super().eventFilter(watched, event)
 
+    def _show_chosen(self) -> None:
+        if self._may_leave("Discard your changes and show it in Events?"):
+            super().reject()
+            self.showRequested.emit(self.event_id)
+
     def _ref_chosen(self, item: QListWidgetItem) -> None:
         if self._may_leave("Discard your changes and go to that entry?"):
             target = item.data(Qt.ItemDataRole.UserRole)
@@ -262,12 +399,9 @@ def open_event_editor(doc: ProjectDocument, event_id: int | None,
     if main is None or (window is not None and window.isModal()):
         editor.refs.setEnabled(False)  # e.g. opened from an entry that's being written
     else:
-        def go_to(bone_id: int, entry_id: int) -> None:
-            main.open_entry(bone_id, entry_id)
-            main.raise_()  # it may be behind the popped-out events
-            main.activateWindow()
-
-        editor.openEntry.connect(go_to)
+        editor.openEntry.connect(main.open_entry_in_front)
+        editor.showRequested.connect(main.show_event)
+        editor.show_btn.setVisible(event_id is not None and not isinstance(parent, EventsPanel))
     try:
         return editor.event_id if editor.exec() == QDialog.DialogCode.Accepted else None
     finally:
@@ -280,10 +414,11 @@ def open_event_editor(doc: ProjectDocument, event_id: int | None,
 
 
 class EventsPanel(QWidget):
-    """Every event in the project, as a table or a timeline: filterable, editable."""
+    """Events mode: a timeline, and a table with the current event's details."""
 
     popOutRequested = Signal()  # or back in, when it's in its own window
-    viewChanged = Signal()  # table or timeline
+    openEntry = Signal(int, int)  # bone id, entry id
+    boneClicked = Signal(int)  # a link to a cause, in the details
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -292,44 +427,47 @@ class EventsPanel(QWidget):
         self.proxy: EventFilterProxy | None = None
         self._keep: int | None = None
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(4, 0, 4, 4)
-        self.bar = QWidget()  # placed by whoever shows the panel
-        bar = QHBoxLayout(self.bar)
-        bar.setContentsMargins(0, 0, 0, 0)
-        self.view_group = QButtonGroup(self)
-        self.view_buttons = {}
-        for key, label in (("table", "Table"), ("timeline", "Timeline")):
-            button = QToolButton()
-            button.setText(label)
-            button.setCheckable(True)
-            theme.mark(button, switch=True)
-            button.clicked.connect(lambda _=False, k=key: self.show_view(k))
-            self.view_group.addButton(button)
-            self.view_buttons[key] = button
-            bar.addWidget(button)
-        self.view_buttons["timeline"].setToolTip(
-            "The events along a time axis. Wheel to zoom, drag to move, "
-            "←/→ for the previous or next event")
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        self.bar = QToolBar("Events")  # placed by whoever shows the panel
+        self.bar.setMovable(False)
+        bar = self.bar
+        self.switch = Switch([
+            ("timeline", "Timeline", "Only the timeline (Ctrl+1). Wheel to zoom, drag to move, "
+                                     "←/→ for the previous or next event"),
+            ("both", "Both", "The timeline, with the table and details (Ctrl+2)"),
+            ("table", "Table", "Only the table and details (Ctrl+3)")])
+        self.switch.chosen.connect(self.show_view)
+        bar.addWidget(self.switch)
+        bar.addSeparator()
+        self.add_btn = QPushButton("+ Event")
+        self.add_btn.clicked.connect(self.add_event)
+        bar.addWidget(self.add_btn)
+        bar.addSeparator()
         self.search = QLineEdit()
         self.search.setMinimumWidth(80)
         self.search.setPlaceholderText("Search title, description")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
-        bar.addWidget(self.search, 1)
+        bar.addWidget(self.search)
         self.category_filter = no_wheel(QComboBox())
         self.category_filter.setMinimumWidth(110)
         self.category_filter.activated.connect(self._filter)
         bar.addWidget(self.category_filter)
         self.summary = QLabel()
+        self.summary.setContentsMargins(8, 0, 8, 0)
         theme.mark(self.summary, muted=True)
         bar.addWidget(self.summary)
-        self.add_btn = QPushButton("+ Event")
-        self.add_btn.clicked.connect(self.add_event)
-        bar.addWidget(self.add_btn)
+        bar.addSeparator()
         self.export_btn = QPushButton("Export CSV…")
         self.export_btn.setToolTip("The events shown, in this order")
         self.export_btn.clicked.connect(self.export_csv)
         bar.addWidget(self.export_btn)
+        flip = QToolButton()
+        flip.setText("⇄")
+        flip.setToolTip("Timeline above / beside the table")
+        flip.clicked.connect(self.toggle_orientation)
+        bar.addWidget(flip)
         self.pop_btn = QPushButton()
         self.pop_btn.clicked.connect(self.popOutRequested)
         self.set_popped(False)
@@ -348,11 +486,27 @@ class EventsPanel(QWidget):
         self.table.customContextMenuRequested.connect(self._context_menu)
         self.table.doubleClicked.connect(lambda _i: self.edit_current())
         self.table.installEventFilter(self)
-        self.stack = QStackedWidget()
-        self.stack.addWidget(self.table)
-        self.stack.addWidget(self._build_timeline())
-        self.view_buttons["table"].setChecked(True)
-        layout.addWidget(self.stack, 1)
+        # Laid out like causes mode: the picture over the table and details.
+        self.details = EventDetails()
+        self.details.editRequested.connect(self.edit_current)
+        self.details.openEntry.connect(self.openEntry)
+        self.details.boneClicked.connect(self.boneClicked)
+        self.lower = QSplitter(Qt.Orientation.Horizontal)
+        self.lower.addWidget(self.table)
+        self.lower.addWidget(self.details)
+        self.lower.setSizes([860, 420])
+        self.lower.setStretchFactor(0, 3)
+        self.lower.setStretchFactor(1, 2)
+        self.split = QSplitter(Qt.Orientation.Vertical)
+        self.timeline_pane = self._build_timeline()
+        self.split.addWidget(self.timeline_pane)
+        self.split.addWidget(self.lower)
+        self.split.setSizes([480, 380])
+        self.split.setStretchFactor(0, 3)
+        self.split.setStretchFactor(1, 2)
+        self.split.setChildrenCollapsible(False)
+        self.switch.set("both")
+        layout.addWidget(self.split, 1)
         self.empty = QLabel()
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         theme.mark(self.empty, muted=True)
@@ -369,6 +523,7 @@ class EventsPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         row = QHBoxLayout()
+        row.setContentsMargins(6, 0, 4, 0)
         self.key = QLabel()  # the category key
         self.key.setTextFormat(Qt.TextFormat.RichText)
         self.key.setMinimumWidth(1)  # may be cut off rather than widen the window
@@ -408,6 +563,7 @@ class EventsPanel(QWidget):
         if doc is None:
             self.summary.setText("")
             self._show_table(False, "")
+            self.details.show_event(None, None)
             return
         self.model = EventTableModel(doc, self)
         self.proxy = EventFilterProxy(doc, self)
@@ -424,30 +580,37 @@ class EventsPanel(QWidget):
         self.table.selectionModel().currentRowChanged.connect(self._current_changed)
         doc.eventsChanged.connect(self.refresh)
         doc.projectChanged.connect(self._gap_changed)
+        for changed in (doc.logChanged, doc.tasksChanged, doc.changed):
+            changed.connect(self._show_details)  # names in mentions and links
         self._gap_changed()
         self._clock.start()
         self.refresh()
 
-    # ----- table or timeline ---------------------------------------------- #
+    # ----- timeline, table or both ----------------------------------------- #
 
     def view(self) -> str:
-        return "timeline" if self.stack.currentIndex() == 1 else "table"
+        return self.switch.key()
 
     def show_view(self, which: str) -> None:
-        self.stack.setCurrentIndex(1 if which == "timeline" else 0)
-        self.view_buttons[which].setChecked(True)
-        self.export_btn.setVisible(which == "table")  # it's for the rows of the table
-        if which == "timeline" and self.doc is not None:
+        """"timeline", "both" or "table"."""
+        self.switch.set(which)
+        self.timeline_pane.setVisible(which != "table")
+        self.lower.setVisible(which != "timeline")
+        if self.doc is not None:
             self._draw_timeline()
-            self.timeline.set_current(self.current_event())
+            self._current_changed()
         self.focus_view()
-        self.viewChanged.emit()
 
     def focus_view(self) -> None:
-        (self.timeline if self.view() == "timeline" else self.table).setFocus()
+        (self.table if self.view() == "table" else self.timeline).setFocus()
+
+    def toggle_orientation(self) -> None:
+        above = self.split.orientation() == Qt.Orientation.Vertical
+        self.split.setOrientation(Qt.Orientation.Horizontal if above else Qt.Orientation.Vertical)
+        self.lower.setOrientation(Qt.Orientation.Vertical if above else Qt.Orientation.Horizontal)
 
     def _draw_timeline(self) -> None:
-        if self.view() == "timeline":
+        if self.view() != "table":
             ids = self.proxy.visible_event_ids()
             self.timeline.set_events(self.doc, ids)
             used = {self.doc.events[i].category_id for i in ids}
@@ -460,6 +623,16 @@ class EventsPanel(QWidget):
 
     def _current_changed(self, *_args) -> None:
         self.timeline.set_current(self.current_event())
+        self._show_details()
+
+    def _show_details(self, *_args) -> None:
+        # While hidden there's nothing to keep up to date; `showEvent` catches up.
+        if self.view() != "timeline" and self.isVisible():
+            self.details.show_event(self.doc, self.current_event())
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._show_details()
 
     def _activated_on_timeline(self, event_id: int) -> None:
         self.select_event(event_id)
@@ -478,7 +651,7 @@ class EventsPanel(QWidget):
         if hours not in GAPS:
             self.gap_box.addItem(f"{hours} hours", hours)
         self.gap_box.setCurrentIndex(self.gap_box.findData(hours))
-        if self.view() == "timeline":
+        if self.view() != "table":
             self.timeline.relayout()
 
     # ----- display -------------------------------------------------------- #
@@ -486,7 +659,8 @@ class EventsPanel(QWidget):
     def set_popped(self, out: bool) -> None:
         self.pop_btn.setText("Put back" if out else "Pop out")
         self.pop_btn.setToolTip("Show the events in the main window again" if out else
-                                "Move the events to their own window, beside the diagram")
+                                "Move the events to their own window, to see them beside "
+                                "the causes")
 
     def refresh(self) -> None:
         doc = self.doc
@@ -511,12 +685,13 @@ class EventsPanel(QWidget):
             text += f" · {len(self._upcoming)} upcoming"
         self.summary.setText(text)
         self._draw_timeline()
+        self._show_details()
         self._show_table(shown > 0, "No events match." if total else
                          "No events yet. Record what happened around the problem, and when: "
                          "incidents, changes, tests.")
 
     def _show_table(self, on: bool, message: str) -> None:
-        self.stack.setVisible(on)
+        self.split.setVisible(on)
         self.empty.setVisible(not on)
         self.empty.setText(message)
 
@@ -620,21 +795,27 @@ class EventsPanel(QWidget):
                                 "program (e.g. Excel)?")
 
 
-class EventsWindow(QDialog):
-    """Holds the main window's `EventsPanel` while it's popped out."""
+class EventsWindow(QMainWindow):
+    """Holds the main window's `EventsPanel`, and its toolbar, while it's popped out."""
+
+    closed = Signal()
 
     def __init__(self, panel: EventsPanel, undo, redo, parent=None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Events")
-        self.resize(1000, 480)
-        layout = QVBoxLayout(self)
-        layout.addWidget(panel.bar)
-        layout.addWidget(panel, 1)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)  # it could hide the bar
+        self.resize(1000, 640)
+        self.addToolBar(panel.bar)
+        self.setCentralWidget(panel)
         panel.bar.show()
         panel.show()
         # The main window's shortcuts don't reach another window.
-        for seq, fn in ((QKeySequence("Ctrl+Z"), undo), (QKeySequence("Ctrl+Y"), redo),
-                        (QKeySequence("Ctrl+0"), panel.timeline.fit)):
-            QShortcut(seq, self, activated=fn)
-        for button in self.findChildren(QPushButton):
-            button.setAutoDefault(False)
+        for seq, fn in (("Ctrl+Z", undo), ("Ctrl+Y", redo), ("Ctrl+0", panel.timeline.fit),
+                        ("Ctrl+F", panel.search.setFocus), ("Escape", self.close),
+                        *((f"Ctrl+{n}", lambda v=v: panel.show_view(v))
+                          for n, v in enumerate(("timeline", "both", "table"), 1))):
+            QShortcut(QKeySequence(seq), self, activated=fn)
+
+    def closeEvent(self, event) -> None:
+        super().closeEvent(event)
+        self.closed.emit()

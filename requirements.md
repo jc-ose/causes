@@ -1,6 +1,6 @@
 # App: fishy (name may change)
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–5 (v0.18)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–6 (v0.19)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -13,7 +13,8 @@
 > v0.15 records phase 2 (FR-5.8, FR-9.11, Q22);
 > v0.16 records phase 3 (FR-6.3, FR-9.2, §10.1 schema v4);
 > v0.17 records phase 4 (§4.10, UI-2, FR-8.5, FR-8.6, §10.1 schema v5, Q23, Q24);
-> v0.18 records phase 5 (FR-10.4, FR-10.8 – FR-10.11, §10.1 schema v6, Q25).
+> v0.18 records phase 5 (FR-10.4, FR-10.8 – FR-10.11, §10.1 schema v6, Q25);
+> v0.19 records phase 6 (UI-2, FR-10.4, FR-10.12, §10.1, Q1, Q23).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -226,8 +227,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **FR-10.3** Event categories are configurable in Definitions (tab *Event categories*): name, color,
   order, default. Defaults: Incident, Change, Action, Observation, Other (default). Deleting one
   in use asks where to move its events. The name always appears with the color.
-- **FR-10.4** The Events view switches between a table and a timeline (FR-10.8), which share the
-  selection, search and category filter. The table (When, Category, Title, Description, #) is oldest first by
+- **FR-10.4** Events mode (UI-2) has a timeline (FR-10.8) and a table with details (FR-10.12), which
+  share the selection, search and category filter. The table (When, Category, Title, Description, #) is oldest first by
   default. An event just added is shown even if the
   filter would hide it.
 - **FR-10.5** Events later than now are in italics and marked *(upcoming)*, until their time passes.
@@ -249,11 +250,14 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   Fit shows everything. Date ticks adapt to the zoom, from years to minutes. Click selects,
   double-click edits, and the arrow keys, Enter and Delete work too. The timeline follows the
   theme and has no image export.
+- **FR-10.12 Details.** Beside the table, a read-only panel shows the selected event's title, time,
+  category, rendered description, stamps, and the entries that mention it. Choosing one goes to it in
+  Causes. *Edit…* opens the event. An event opened from a link in an entry offers *Show in Events*.
 
 ## 5. User Interface
 
 - **UI-1** A clean, modern look from simple theming: light and dark themes, one accent color, rounded surfaces, generous spacing, clear typography. Material Design is a source of inspiration, not a standard to follow. *(Done: System / Light / Dark, following the Windows setting live by default. The diagram canvas and legend stay white in both modes, like paper, to match exports.)*
-- **UI-2** Layout: a resizable **split view**, with the diagram on top or left and the data editor on the bottom or right. One click maximizes either pane, which gives tab-like behavior when wanted. Splitter position and orientation are remembered. A **Diagram | Events** switch above the top pane shows the events (§4.10) in place of the diagram; the choice is remembered. Events can also be popped out to their own window.
+- **UI-2** Layout: two **modes**, *Causes* and *Events*, chosen in the top toolbar, each with its own controls. Each is a resizable **split view** with the picture (diagram or timeline) on top or left, and the table with its details on the bottom or right. One click, or Ctrl+1/2/3, shows the picture, both, or the table. Each mode's view, splitter positions and orientation are remembered. Controls for the whole project stay in the top toolbar in both modes. Events can also be popped out to their own window. Undo and redo say in the status bar what they changed.
 - **UI-3** The data editor is a tree-grid (columns: Number, Title, Level, Status, # Log entries, Tasks, Updated) beside or above a details panel for the selected bone.
 - **UI-4** Inline editing in the grid: title text, a level dropdown with color swatches, a status dropdown. Dropdowns list choices by name (never by id) and commit as soon as one is picked. The scroll wheel never changes a dropdown or date field. Dates can be typed as they are shown.
 - **UI-5** The two panes share a single selection model and are always in sync.
@@ -501,6 +505,9 @@ above in these deliberate ways:
   Python; `views/event_timeline.py` paints it directly instead of using a `QGraphicsScene`, because
   every zoom step lays the axis out again. *Now* counts as a point in time, so a wait before the
   next event can show as two breaks.
+- **Modes (2026-12 phase 6):** the main window's center is a `QStackedWidget` of a causes page and
+  `EventsPanel`, which moves whole into `EventsWindow` when popped out. Shortcuts shared by both modes
+  belong to the main window, because Qt ignores those of a hidden toolbar.
 
 ## 11. Decisions
 
@@ -508,7 +515,7 @@ above in these deliberate ways:
 
 | # | Question | Decision |
 |---|---|---|
-| Q1 | Split panes or tabs? | Resizable split view with one-click maximize for either pane (UI-2). |
+| Q1 | Split panes or tabs? | Resizable split view with one-click maximize for either pane, in each mode (UI-2). |
 | Q2 | Level vs Status? | Separate fields. Level classifies the cause and drives bone color. Status tracks investigation progress (Not Started, In Progress, Blocked, Under Review, Complete) and shows as a small dot or icon beside the title (FR-2.10, §4.3a). |
 | Q3 | Parent level vs children's levels? | A parent automatically takes the highest-severity level among its children; configurable per project (on by default) (FR-3.7). |
 | Q4 | Are top-level bones special? | Yes. Top-level bones are categories, treated as a distinct kind of bone (§4.1a). |
@@ -530,9 +537,9 @@ above in these deliberate ways:
 | Q20 | Where does the all-tasks list live? | A separate non-modal window, like the Timeline (FR-9.8). |
 | Q21 | Do categories show their causes' tasks? | Yes: grid count and Tasks section roll up (FR-9.5, FR-9.10). Parent causes do too when *Roll up tasks to parent causes* is on in Settings (per computer, off by default). |
 | Q22 | Prompt for evidence with a pop-up? | No. A non-blocking bar, so quick edits aren't interrupted (FR-5.8, FR-9.11). |
-| Q23 | Where do events live? | In the top pane, swapped with the diagram, or popped out to a window (UI-2). |
+| Q23 | Where do events live? | In a mode of their own, or popped out to a window (UI-2). Changed from swapping with the diagram, which left the bone table under the events. |
 | Q24 | Merge events and the evidence timeline? | No. They stay separate views (FR-5.6, §4.10). |
-| Q25 | Two things called *Timeline*? | The evidence list becomes *Activity* in phase 6, when it also gains level, status and task changes. |
+| Q25 | Two things called *Timeline*? | The evidence list becomes *Activity* in phase 7, when it also gains level, status and task changes. |
 
 ### 11.2 Open
 

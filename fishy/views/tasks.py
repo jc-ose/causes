@@ -423,7 +423,7 @@ def open_task_editor(doc: ProjectDocument, task_id: int, parent: QWidget | None)
         ed.destroyed.connect(lambda *_: _open_editors.pop(key, None))
         ed.finished.connect(lambda *_: _open_editors.pop(key, None))
         if win is not None:
-            ed.boneClicked.connect(win.select_bone)
+            ed.boneClicked.connect(win.show_bone_in_front)
             ed.openEntry.connect(win.open_entry)
     ed.show()
     ed.raise_()

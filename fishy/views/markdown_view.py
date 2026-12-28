@@ -92,7 +92,9 @@ class MarkdownView(QTextBrowser):
 
     def rerender(self, *_args) -> None:
         """Render the same markdown again (e.g. after a referenced task changed)."""
+        at = self.verticalScrollBar().value()
         self.set_markdown(self._markdown)
+        self.verticalScrollBar().setValue(at)
 
     def _theme_changed(self) -> None:
         self.set_markdown(self._markdown)

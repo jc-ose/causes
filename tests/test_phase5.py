@@ -57,7 +57,7 @@ def win(qtbot, tmp_path, settings):
     doc = ProjectDocument.create(tmp_path / "s.fishy", "S", "P", display_name="T")
     doc.now = lambda: NOW
     w._set_doc(doc)
-    w.show_top("events")
+    w.show_mode("events")
     w.events_panel.show_view("timeline")
     return w
 
@@ -296,7 +296,7 @@ def test_the_wheel_zooms_around_the_pointer_and_fit_resets(win, qtbot):
     assert view.line.scale == pytest.approx(scale_limits(
         view._boxes, WEEK, view._now, view.viewport().width())[0])
     view.zoom(3)
-    win.view_actions[0].trigger()
+    win.fit_act.trigger()
     assert view.auto_fit
 
 
@@ -362,11 +362,7 @@ def test_local_times_and_seconds_agree(qapp):
 
 def test_the_view_is_remembered_and_empty_states_show(win, settings, qtbot):
     panel = win.events_panel
-    assert panel.stack.isHidden() and "No events yet" in panel.empty.text()
-    assert win.view_actions[0].isEnabled() and not win.view_actions[1].isEnabled()
-    panel.show_view("table")
-    assert not win.view_actions[0].isEnabled()
-    panel.show_view("timeline")
+    assert panel.split.isHidden() and "No events yet" in panel.empty.text()
     win.close()
     again = MainWindow(settings)
     qtbot.addWidget(again)
@@ -385,7 +381,7 @@ def test_popping_out_and_changing_theme_keep_the_timeline(win, qtbot):
     assert theme.DARK.base in colors_near(panel.timeline, QPointF(10, 10), 3)
     theme.manager().set_mode(mode)
     win.events_window.close()
-    win.show_top("events")
+    win.show_mode("events")
     assert panel.timeline.current == a
 
 
@@ -404,7 +400,7 @@ def test_many_events_stay_quick(win):
 
 # ----- review fixes --------------------------------------------------------- #
 
-def hourly(doc, n=60) -> list[int]:
+def hourly(doc, n=110) -> list[int]:
     return [doc.add_event(f"Event number {i}", f"2026-10-{5 + i // 24:02}T{i % 24:02}:00:00Z")
             for i in range(n)]
 

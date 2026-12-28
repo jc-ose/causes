@@ -19,27 +19,22 @@ from PySide6.QtCore import (
     Qt,
     QTimer,
 )
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
     QComboBox,
     QDialog,
     QFileDialog,
-    QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
     QMenu,
     QMessageBox,
-    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QToolBar,
     QToolButton,
-    QVBoxLayout,
-    QWidget,
     QWidgetAction,
 )
 
@@ -62,6 +57,7 @@ from fishy.views.settings_dialog import (
     new_project_template,
     task_rollup_enabled,
 )
+from fishy.views.switch import Switch
 from fishy.views.wheel_guard import no_wheel
 
 FILE_FILTER = f"fishy project (*{PROJECT_SUFFIX})"
@@ -93,13 +89,13 @@ class MainWindow(QMainWindow):
         self.editor_split.setSizes([860, 420])
 
         self.main_split = QSplitter(Qt.Orientation.Vertical)
-        self.main_split.addWidget(self._build_top_pane())
+        self.main_split.addWidget(self.view)
         self.main_split.addWidget(self.editor_split)
         self.main_split.setStretchFactor(0, 3)
         self.main_split.setStretchFactor(1, 2)
         self.main_split.setSizes([520, 380])
         self.main_split.setChildrenCollapsible(False)
-        self.setCentralWidget(self.main_split)
+        self._build_modes()
 
         # ----- signals between panes ------------------------------------- #
         self.scene.boneSelected.connect(self._select_from_diagram)
@@ -118,6 +114,7 @@ class MainWindow(QMainWindow):
         self.details.evidence.boneLinkClicked.connect(self.select_bone)
         self.timeline: QDialog | None = None
         self.tasks_window: QDialog | None = None
+        self._bone_left: int | None = None  # current when Causes was last left
 
         self._build_toolbars()
         self._restore_layout()
@@ -127,43 +124,25 @@ class MainWindow(QMainWindow):
     # UI construction
     # ===================================================================== #
 
-    def _build_top_pane(self) -> QWidget:
-        """The diagram or the events, with a switch above."""
-        self.top_pane = QWidget()
-        layout = QVBoxLayout(self.top_pane)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(2)
-        row = QHBoxLayout()
-        row.setContentsMargins(4, 2, 4, 0)
-        row.setSpacing(0)
-        self.top_group = QButtonGroup(self)
-        self.top_buttons = {}
-        for key, label, tip in (
-                ("diagram", "Diagram", "Show the fishbone diagram here (Ctrl+4 switches)"),
-                ("events", "Events", "Show what happened, and when (Ctrl+4 switches)")):
-            button = QToolButton()
-            button.setText(label)
-            button.setToolTip(tip)
-            button.setCheckable(True)
-            theme.mark(button, switch=True)
-            button.clicked.connect(lambda _=False, k=key: self.show_top(k))
-            self.top_group.addButton(button)
-            self.top_buttons[key] = button
-            row.addWidget(button)
+    def _build_modes(self) -> None:
+        """Two modes share the window: causes (diagram, bone table, details) and events
+        (timeline, event table, details). Each has its own row of controls."""
+        self.mode_switch = Switch([
+            ("causes", "Causes", "The fishbone: causes, evidence and tasks (Ctrl+4 switches)"),
+            ("events", "Events", "What happened around the problem, and when "
+                                 "(Ctrl+4 switches)")])
+        self.mode_switch.chosen.connect(self.show_mode)
+        self.causes_bar = QToolBar("Causes")
+        self.causes_bar.setMovable(False)
         self.events_panel = EventsPanel()
-        row.addSpacing(12)
-        row.addWidget(self.events_panel.bar, 1)  # beside the switch, to save a row
-        row.addStretch(0)
-        layout.addLayout(row)
-        self.top_row = row
         self.events_panel.popOutRequested.connect(self._toggle_events_window)
+        self.events_panel.openEntry.connect(self.open_entry_in_front)
+        self.events_panel.boneClicked.connect(self.show_bone_in_front)
         self.events_window: EventsWindow | None = None
-        self.top_stack = QStackedWidget()
-        self.top_stack.addWidget(self.view)
-        self.top_stack.addWidget(self.events_panel)
-        layout.addWidget(self.top_stack, 1)
-        self.top_buttons["diagram"].setChecked(True)
-        return self.top_pane
+        self.mode_stack = QStackedWidget()
+        self.mode_stack.addWidget(self.main_split)
+        self.mode_stack.addWidget(self.events_panel)
+        self.setCentralWidget(self.mode_stack)
 
     def _act(self, text: str, slot, shortcut: str | None = None, tip: str | None = None,
              checkable: bool = False) -> QAction:
@@ -180,6 +159,7 @@ class MainWindow(QMainWindow):
         bar = QToolBar("Main", self)
         bar.setMovable(False)
         self.addToolBar(bar)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)  # it could hide the bar
         bar.addAction(self._act("New…", self.new_project, "Ctrl+N"))
         bar.addAction(self._act("New sample…", self.new_sample,
                                 tip="Create a project pre-filled with an example"))
@@ -237,6 +217,58 @@ class MainWindow(QMainWindow):
         bar.addAction(self.undo_act)
         bar.addAction(self.redo_act)
         bar.addSeparator()
+        bar.addWidget(QLabel(" Problem: "))
+        self.problem_edit = QLineEdit()
+        self.problem_edit.setPlaceholderText("The effect being investigated (shown in the head)")
+        self.problem_edit.setMinimumWidth(160)
+        self.problem_edit.editingFinished.connect(self._problem_edited)
+        bar.addWidget(self.problem_edit)
+        bar.addSeparator()
+        bar.addWidget(self.mode_switch)
+        bar.addSeparator()
+        self.choices_act = self._act("Definitions", self.edit_choices,
+                                     tip="Edit levels, statuses, task states and event "
+                                         "categories: names, colors and order")
+        bar.addAction(self.choices_act)
+        self.timeline_act = self._act("Timeline", self.show_timeline, "Ctrl+T",
+                                      tip="Every evidence entry in the project, by date")
+        bar.addAction(self.timeline_act)
+        self.tasks_act = self._act("Tasks", self.show_tasks, "Ctrl+Shift+T",
+                                   tip="Every task in the project: sort, filter, edit, export")
+        bar.addAction(self.tasks_act)
+        bar.addAction(self._act("Settings…", self.edit_settings, "Ctrl+,",
+                                tip="Your name, theme, and defaults for new projects"))
+        bar.addWidget(QLabel(" Theme: "))
+        self.theme_box = no_wheel(QComboBox())
+        for key, label in (("system", "System"), ("light", "Light"), ("dark", "Dark")):
+            self.theme_box.addItem(label, key)
+        self.theme_box.setToolTip("Follow the Windows light/dark setting, or choose one. "
+                                  "The diagram stays white, like the exported image.")
+        self.theme_box.setCurrentIndex(max(0, self.theme_box.findData(self.themes.mode)))
+        self.theme_box.activated.connect(self._theme_chosen)
+        bar.addWidget(self.theme_box)
+        self._build_causes_bar()
+        # One of these shows at a time. They belong to the window, not to the pages: only
+        # there does "»" give access to dropdowns that don't fit.
+        self.addToolBarBreak()
+        self.addToolBar(self.causes_bar)
+        self.addToolBar(self.events_panel.bar)
+        self.events_panel.bar.hide()
+
+        self.progress_label = QLabel()
+        self.user_label = QLabel()
+        self.statusBar().addPermanentWidget(self.progress_label)
+        self.statusBar().addPermanentWidget(self.user_label)
+
+    def _build_causes_bar(self) -> None:
+        bar = self.causes_bar
+        self.pane_switch = Switch([
+            ("diagram", "Diagram", "Only the diagram (Ctrl+1)"),
+            ("both", "Both", "The diagram, with the bone table and details (Ctrl+2)"),
+            ("table", "Table", "Only the bone table and details (Ctrl+3)")])
+        self.pane_switch.chosen.connect(self.show_panes)
+        bar.addWidget(self.pane_switch)
+        bar.addSeparator()
         self.edit_actions = [
             self._act("Add category", lambda: self.add_category(), tip="Add a category"),
             self._act("Add cause", lambda: self.add_child(self.tree.current_bone()),
@@ -256,7 +288,7 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.find_box)
         find_act = QAction(self)
         find_act.setShortcut(QKeySequence.StandardKey.Find)
-        find_act.triggered.connect(lambda: (self.find_box.setFocus(), self.find_box.selectAll()))
+        find_act.triggered.connect(self._focus_find)
         self.addAction(find_act)
 
         # Filter (UI-7): a drop-down panel; ticking boxes doesn't close it.
@@ -280,7 +312,8 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.filter_button)
         filter_act = QAction(self)
         filter_act.setShortcut(QKeySequence("Ctrl+Shift+F"))
-        filter_act.triggered.connect(self.filter_button.showMenu)
+        filter_act.triggered.connect(lambda: self.filter_button.showMenu()
+                                     if self.mode() == "causes" else self._focus_find())
         self.addAction(filter_act)
         clear_act = self._act("✕", lambda: self.filter_panel.clear(),
                               tip="Clear the filter and show every bone")
@@ -288,156 +321,122 @@ class MainWindow(QMainWindow):
         clear_act.setVisible(False)
         bar.addAction(clear_act)
 
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        bar.addWidget(spacer)
-        bar.addAction(self._act("Settings…", self.edit_settings, "Ctrl+,",
-                                tip="Your name, theme, and defaults for new projects"))
         bar.addSeparator()
-        # Pane layout (UI-2): show both, or maximize either pane.
-        self.pane_group = QActionGroup(self)
-        self.pane_actions = {}
-        for key, label, shortcut in (("both", "Both", "Ctrl+3"),
-                                     ("diagram", "Diagram", "Ctrl+1"),
-                                     ("editor", "Editor", "Ctrl+2")):
-            act = self._act(label, lambda _=False, k=key: self.show_panes(k), shortcut,
-                            tip=f"Show {'both panes' if key == 'both' else 'only the ' + key}",
-                            checkable=True)
-            self.pane_group.addAction(act)
-            self.pane_actions[key] = act
-            bar.addAction(act)
-        self.pane_actions["both"].setChecked(True)
-        bar.addAction(self._act("⇄", self.toggle_orientation,
-                                tip="Diagram above / beside the editor"))
-
-        self.addToolBarBreak()
-        bar2 = QToolBar("Project", self)
-        bar2.setMovable(False)
-        self.addToolBar(bar2)
-        bar2.addWidget(QLabel(" Problem: "))
-        self.problem_edit = QLineEdit()
-        self.problem_edit.setPlaceholderText("The effect being investigated (shown in the head)")
-        self.problem_edit.setMinimumWidth(340)
-        self.problem_edit.editingFinished.connect(self._problem_edited)
-        bar2.addWidget(self.problem_edit)
-        bar2.addSeparator()
-        bar2.addWidget(QLabel(" Style: "))
+        bar.addWidget(QLabel(" Style: "))
         self.style_box = no_wheel(QComboBox())
         self.style_box.addItems(list(PRESETS))
         self.style_box.currentTextChanged.connect(self._style_changed)
-        bar2.addWidget(self.style_box)
+        bar.addWidget(self.style_box)
         self.rollup_act = self._act("Level roll-up", self._rollup_toggled, checkable=True,
                                     tip="Parents take the most severe level of their causes")
-        bar2.addAction(self.rollup_act)
+        bar.addAction(self.rollup_act)
         self.status_act = self._act("Status dots", self._status_toggled, checkable=True,
                                     tip="Show each bone's status on the diagram")
-        bar2.addAction(self.status_act)
+        bar.addAction(self.status_act)
         self.legend_act = self._act("Legend", self._legend_toggled, checkable=True,
                                     tip="Show the legend on the diagram and in exports")
-        bar2.addAction(self.legend_act)
+        bar.addAction(self.legend_act)
         self.legend_pos = no_wheel(QComboBox())
         for key, label in (("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
                            ("right", "Right side")):
             self.legend_pos.addItem(label, key)
         self.legend_pos.setToolTip("Legend position")
         self.legend_pos.activated.connect(self._legend_moved)
-        bar2.addWidget(self.legend_pos)
-        bar2.addSeparator()
-        self.choices_act = self._act("Definitions", self.edit_choices,
-                                     tip="Edit levels, statuses, task states and event "
-                                         "categories: names, colors and order")
-        bar2.addAction(self.choices_act)
-        self.timeline_act = self._act("Timeline", self.show_timeline, "Ctrl+T",
-                                      tip="Every evidence entry in the project, by date")
-        bar2.addAction(self.timeline_act)
-        self.tasks_act = self._act("Tasks", self.show_tasks, "Ctrl+Shift+T",
-                                   tip="Every task in the project: sort, filter, edit, export")
-        bar2.addAction(self.tasks_act)
-        bar2.addSeparator()
-        self.view_actions = [
-            self._act("Fit", self._fit, "Ctrl+0", tip="Show the whole diagram or timeline"),
-            self._act("Zoom to selection", self.view.zoom_to_selection, "Ctrl+E")]
-        bar2.addActions(self.view_actions)
-        self.addAction(self._act("Switch between diagram and events",
-                                 lambda: self.show_top("diagram" if self.top_view() == "events"
-                                                       else "events"), "Ctrl+4"))
-        bar2.addSeparator()
-        bar2.addWidget(QLabel(" Theme: "))
-        self.theme_box = no_wheel(QComboBox())
-        for key, label in (("system", "System"), ("light", "Light"), ("dark", "Dark")):
-            self.theme_box.addItem(label, key)
-        self.theme_box.setToolTip("Follow the Windows light/dark setting, or choose one. "
-                                  "The diagram stays white, like the exported image.")
-        self.theme_box.setCurrentIndex(max(0, self.theme_box.findData(self.themes.mode)))
-        self.theme_box.activated.connect(self._theme_chosen)
-        bar2.addWidget(self.theme_box)
-
-        self.progress_label = QLabel()
-        self.user_label = QLabel()
-        self.statusBar().addPermanentWidget(self.progress_label)
-        self.statusBar().addPermanentWidget(self.user_label)
+        bar.addWidget(self.legend_pos)
+        bar.addSeparator()
+        self.fit_act = self._act("Fit", self._fit, "Ctrl+0", tip="Show the whole diagram")
+        self.zoom_act = self._act("Zoom to selection", self.view.zoom_to_selection, "Ctrl+E")
+        bar.addActions([self.fit_act, self.zoom_act])
+        bar.addAction(self._act("⇄", self.toggle_orientation,
+                                tip="Diagram above / beside the table"))
+        # In every mode: shortcuts on a hidden toolbar don't work.
+        self.addAction(self.fit_act)
+        for n in (1, 2, 3):
+            self.addAction(self._act(f"View {n}", lambda _=False, i=n - 1: self._show_view(i),
+                                     f"Ctrl+{n}"))
+        self.addAction(self._act("Switch mode", lambda: self.show_mode(
+            "causes" if self.mode() == "events" else "events"), "Ctrl+4"))
 
     # ===================================================================== #
     # Pane layout (UI-2), remembered between sessions
     # ===================================================================== #
 
-    def show_panes(self, which: str) -> None:
-        self.top_pane.setVisible(which in ("both", "diagram"))
-        self.editor_split.setVisible(which in ("both", "editor"))
-        self.pane_actions[which].setChecked(True)
-        if which in ("both", "diagram"):
-            self.view.request_fit()
+    def mode(self) -> str:
+        return "events" if self.mode_stack.currentWidget() is self.events_panel else "causes"
 
-    def top_view(self) -> str:
-        return "events" if self.top_stack.currentWidget() is self.events_panel else "diagram"
-
-    def show_top(self, which: str) -> None:
-        """Show the diagram or the events in the top pane, or raise the events window."""
-        if self.top_pane.isHidden():
-            self.show_panes("both")
+    def show_mode(self, which: str) -> None:
+        """Switch to causes or events. Popped-out events are brought forward instead."""
         if which == "events" and self.events_window is not None:
-            which = "diagram"  # that's what is behind the window
+            self.mode_switch.set(self.mode())
             self.events_window.raise_()
             self.events_window.activateWindow()
-        self._set_top(which)
+            return
+        self.details._flush()
+        if which == "events" and self.mode() == "causes":
+            self._bone_left = self.tree.current_bone()
+        self.mode_switch.set(which)
+        self.mode_stack.setCurrentWidget(
+            self.events_panel if which == "events" else self.main_split)
+        self.causes_bar.setVisible(which == "causes")
+        if self.events_window is None:
+            self.events_panel.bar.setVisible(which == "events")
         if which == "events":
             self.events_panel.focus_view()
+        else:
+            self._focus_causes()
+            bone = self.tree.current_bone()
+            if bone != self._bone_left and (item := self.scene.select_bone(bone)) is not None:
+                self.view.ensureVisible(item, 40, 40)  # selected while in Events
 
-    def _set_top(self, which: str) -> None:
-        self.top_stack.setCurrentWidget(self.view if which == "diagram" else self.events_panel)
-        self.top_buttons[which].setChecked(True)
-        pane = self.pane_actions["diagram"]
-        pane.setText(which.capitalize())
-        pane.setToolTip(f"Show only the {which} (Ctrl+1)")
-        self._update_view_actions()
-        if which == "diagram" and self.view.auto_fit:
+    def _focus_causes(self) -> None:
+        (self.view if self.editor_split.isHidden() else self.tree).setFocus()
+
+    def show_event(self, event_id: int) -> None:
+        self.show_mode("events")
+        self.events_panel.select_event(event_id)
+
+    def show_panes(self, which: str) -> None:
+        """Causes mode: "diagram", "both" or "table"."""
+        self.view.setVisible(which != "table")
+        self.editor_split.setVisible(which != "diagram")
+        self.pane_switch.set(which)
+        if which != "table" and self.view.auto_fit:
             self.view.request_fit()
-        self.events_panel.bar.setVisible(which == "events" or self.events_window is not None)
+        if self.mode() == "causes":
+            self._focus_causes()
 
-    def _update_view_actions(self) -> None:
-        fit, zoom = self.view_actions
-        diagram = self.top_view() == "diagram"
-        zoom.setEnabled(diagram)
-        fit.setEnabled(diagram or self.events_panel.view() == "timeline")
+    def _show_view(self, index: int) -> None:
+        """The mode's first, second or third view."""
+        if self.mode() == "events":
+            self.events_panel.show_view(("timeline", "both", "table")[index])
+        else:
+            self.show_panes(("diagram", "both", "table")[index])
+
+    def _show_causes(self) -> None:
+        """Causes, with the bone table and details in view."""
+        if self.mode() != "causes":
+            self.show_mode("causes")
+        if self.editor_split.isHidden():
+            self.show_panes("both")
 
     def _fit(self) -> None:
-        (self.view.fit_all if self.top_view() == "diagram" else self.events_panel.timeline.fit)()
+        (self.view.fit_all if self.mode() == "causes" else self.events_panel.timeline.fit)()
 
     def _toggle_events_window(self) -> None:
         if self.events_window is not None:
             self.events_window.close()  # which puts the panel back
-            self.show_top("events")
+            self.show_mode("events")
             return
+        self.show_mode("causes")
         self.events_window = EventsWindow(self.events_panel, self._undo, self._redo, self)
-        self.events_window.finished.connect(self._events_window_closed)
+        self.events_window.closed.connect(self._events_window_closed)
         self.events_panel.set_popped(True)
-        self._set_top("diagram")
         self.events_window.show()
 
     def _events_window_closed(self, *_args) -> None:
         window, self.events_window = self.events_window, None
-        self.top_stack.addWidget(self.events_panel)
-        self.top_row.insertWidget(3, self.events_panel.bar, 1)
+        self.mode_stack.addWidget(self.events_panel)
+        self.addToolBar(self.events_panel.bar)
         self.events_panel.bar.hide()
         self.events_panel.set_popped(False)
         window.deleteLater()
@@ -456,27 +455,38 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geom)
         if self.settings.value("window/orientation") == "horizontal":
             self.toggle_orientation()
-        for split, key in ((self.main_split, "main"), (self.editor_split, "editor")):
+        events = self.events_panel
+        if self.settings.value("window/events_orientation") == "horizontal":
+            events.toggle_orientation()
+        for key, split in self._splits().items():
             state = self.settings.value(f"window/split_{key}")
             if isinstance(state, QByteArray):
                 split.restoreState(state)
-        self.events_panel.viewChanged.connect(self._update_view_actions)
-        self.events_panel.show_view(
-            "timeline" if self.settings.value("window/events_view") == "timeline" else "table")
-        self._set_top("events" if self.settings.value("window/top") == "events" else "diagram")
-        self.show_panes(self.settings.value("window/panes", "both"))
+        view = self.settings.value("window/events_panes")
+        events.show_view(view if view in ("timeline", "table") else "both")
+        panes = self.settings.value("window/panes")
+        # "editor": what the table view was called before the modes
+        self.show_panes({"editor": "table"}.get(panes, panes)
+                        if panes in ("diagram", "editor", "table") else "both")
+        self.show_mode("events" if self.settings.value("window/mode") == "events" else "causes")
+
+    def _splits(self) -> dict[str, QSplitter]:
+        return {"main": self.main_split, "editor": self.editor_split,
+                "events": self.events_panel.split, "events_lower": self.events_panel.lower}
 
     def _save_layout(self) -> None:
         self.settings.setValue("window/geometry", self.saveGeometry())
         self.settings.setValue("window/orientation",
                                "horizontal" if self.main_split.orientation()
                                == Qt.Orientation.Horizontal else "vertical")
-        self.settings.setValue("window/split_main", self.main_split.saveState())
-        self.settings.setValue("window/split_editor", self.editor_split.saveState())
-        which = next(k for k, a in self.pane_actions.items() if a.isChecked())
-        self.settings.setValue("window/panes", which)
-        self.settings.setValue("window/top", self.top_view())
-        self.settings.setValue("window/events_view", self.events_panel.view())
+        self.settings.setValue("window/events_orientation",
+                               "horizontal" if self.events_panel.split.orientation()
+                               == Qt.Orientation.Horizontal else "vertical")
+        for key, split in self._splits().items():
+            self.settings.setValue(f"window/split_{key}", split.saveState())
+        self.settings.setValue("window/panes", self.pane_switch.key())
+        self.settings.setValue("window/mode", self.mode())
+        self.settings.setValue("window/events_panes", self.events_panel.view())
 
     # ===================================================================== #
     # Document lifecycle
@@ -555,7 +565,8 @@ class MainWindow(QMainWindow):
         self.relayout()
         self._update_progress()
         self.view.request_fit()
-        self.tree.setFocus()
+        if self.mode() == "causes":
+            self.tree.setFocus()
         self.statusBar().showMessage("Every change is saved to the file as you make it.", 6000)
 
     def _ask_path(self, title: str) -> Path | None:
@@ -837,6 +848,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"fishy — {p.name} — {self.doc.path}")
         if not self.problem_edit.hasFocus():
             self.problem_edit.setText(p.problem_statement)
+            self.problem_edit.setCursorPosition(0)  # a long one shows its start
         self.style_box.blockSignals(True)
         self.style_box.setCurrentText(p.style_preset)
         self.style_box.blockSignals(False)
@@ -930,10 +942,26 @@ class MainWindow(QMainWindow):
                                          f"to {path}", 5000)
 
     def open_entry(self, bone_id: int, entry_id: int) -> None:
-        if not self.editor_split.isVisible():
-            self.show_panes("both")
+        self._show_causes()
         self.select_bone(bone_id)
         self.details.reveal_entry(entry_id)
+
+    def open_entry_in_front(self, bone_id: int, entry_id: int) -> None:
+        self.open_entry(bone_id, entry_id)
+        self.raise_()  # it may be behind the popped-out events
+        self.activateWindow()
+
+    def show_bone_in_front(self, bone_id: int) -> None:
+        """Go to a cause from elsewhere: another mode or window."""
+        self._show_causes()
+        self.select_bone(bone_id)
+        self.raise_()
+        self.activateWindow()
+
+    def _focus_find(self) -> None:
+        box = self.find_box if self.mode() == "causes" else self.events_panel.search
+        box.setFocus()
+        box.selectAll()
 
     def _show_error(self, msg: str) -> None:
         self.statusBar().showMessage(f"⚠ {msg}", 8000)
@@ -941,12 +969,19 @@ class MainWindow(QMainWindow):
     def _undo(self) -> None:
         if self.doc:
             self.details._flush()  # typed text becomes a step of its own instead of being lost
-            self.doc.undo_stack.undo()
+            self._step("Undid", self.doc.undo_stack.undoText(), self.doc.undo_stack.undo)
 
     def _redo(self) -> None:
         if self.doc:
             self.details._flush()
-            self.doc.undo_stack.redo()
+            self._step("Redid", self.doc.undo_stack.redoText(), self.doc.undo_stack.redo)
+
+    def _step(self, verb: str, what: str, step) -> None:
+        """Undo or redo, and say what it was: it may belong to the other mode."""
+        before = self.doc.undo_stack.index()
+        step()
+        if self.doc.undo_stack.index() != before:
+            self.statusBar().showMessage(f"{verb}: {what}", 5000)
 
     def _undo_text(self, text: str) -> None:
         self.undo_act.setToolTip(f"Undo {text} (Ctrl+Z)" if text else "Nothing to undo")

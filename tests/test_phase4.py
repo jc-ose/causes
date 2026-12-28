@@ -298,7 +298,7 @@ def test_the_editor_lists_entries_and_opens_them(win, qtbot):
 
 def test_the_table_sorts_marks_and_filters(win):
     doc, panel = win.doc, win.events_panel
-    assert panel.stack.isHidden() and "No events yet" in panel.empty.text()
+    assert panel.split.isHidden() and "No events yet" in panel.empty.text()
     planned = doc.add_event("Planned", T3, category(doc, "Change"))
     trip = doc.add_event("Trip", T1, category(doc, "Incident"), "High **temp**")
     restart = doc.add_event("Restart", T2, category(doc, "Action"))
@@ -338,7 +338,7 @@ def test_selection_survives_other_edits(win):
 
 def test_keys_and_menu_act_on_the_current_event(win, qtbot, monkeypatch):
     doc, panel = win.doc, win.events_panel
-    win.show_top("events")
+    win.show_mode("events")
     a = doc.add_event("a", T1)
     panel.select_event(a)
     opened = []
@@ -369,41 +369,6 @@ def test_adding_from_the_panel_selects_the_event(win, monkeypatch):
 
 # ----- main window ---------------------------------------------------------- #
 
-def test_the_switch_swaps_the_top_pane(win):
-    win.show_top("events")
-    assert win.events_panel.stack.isHidden() and win.events_panel.isVisible()
-    assert win.events_panel.bar.isVisible() and not win.view.isVisible()
-    assert win.tree.isVisible() and win.details.isVisible()
-    assert win.pane_actions["diagram"].text() == "Events"
-    assert not any(a.isEnabled() for a in win.view_actions)
-    win.top_buttons["diagram"].click()
-    assert win.view.isVisible() and not win.events_panel.bar.isVisible()
-    assert all(a.isEnabled() for a in win.view_actions)
-    win.show_panes("editor")
-    win.show_top("events")
-    assert win.top_pane.isVisible() and win.editor_split.isVisible()
-
-
-def test_pop_out_and_back(win):
-    doc, panel = win.doc, win.events_panel
-    a = doc.add_event("a", T1)
-    win.show_top("events")
-    panel.pop_btn.click()
-    popped = win.events_window
-    assert popped.isVisible() and panel.window() is popped and panel.bar.window() is popped
-    assert win.view.isVisible() and panel.pop_btn.text() == "Put back"
-    win.top_buttons["events"].click()  # it's already open: no empty pane
-    assert win.top_view() == "diagram" and win.top_buttons["diagram"].isChecked()
-    panel.select_event(a)
-    panel.pop_btn.click()
-    assert win.events_window is None and win.top_view() == "events"
-    assert panel.window() is win and panel.bar.isVisible() and panel.current_event() == a
-    panel.pop_btn.click()
-    win.events_window.close()
-    assert win.events_window is None and win.top_view() == "diagram"
-    assert not panel.bar.isVisible()
-
-
 def test_changing_projects_while_popped_out(win, tmp_path):
     win.doc.add_event("a", T1)
     win.events_panel.pop_btn.click()
@@ -415,11 +380,11 @@ def test_changing_projects_while_popped_out(win, tmp_path):
 
 
 def test_the_choice_of_view_is_remembered(win, settings, qtbot):
-    win.show_top("events")
+    win.show_mode("events")
     win.close()
     again = MainWindow(settings)
     qtbot.addWidget(again)
-    assert again.top_view() == "events" and again.top_buttons["events"].isChecked()
+    assert again.mode() == "events" and again.mode_switch.key() == "events"
 
 
 def test_the_sample_project_has_events(tmp_path, qapp):
@@ -532,10 +497,10 @@ def test_switching_views_keeps_the_diagram_where_it_was(win, qtbot):
     win.view.auto_fit = False
     win.view.scale(3, 3)
     before = win.view.transform()
-    win.show_top("events")
-    win.show_top("diagram")
+    win.show_mode("events")
+    win.show_mode("causes")
     win._toggle_events_window()
-    win.show_top("events")
+    win.show_mode("events")
     win.events_window.close()
     qtbot.wait(50)
     assert win.view.transform() == before and not win.view.auto_fit

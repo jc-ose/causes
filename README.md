@@ -27,6 +27,8 @@ See [requirements.md](requirements.md) for the full specification.
   their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **December 2026 upgrade, phase 6: done.** Two modes, Causes and Events, each with its own views and
+  controls, and a details panel for events. No change to the file format.
 - **December 2026 upgrade, phase 5: done.** Events on a visual timeline, true to scale, with long
   empty stretches shortened. Adds schema v6 (upgrades with a backup, as before).
 - **December 2026 upgrade, phase 4: done.** Events: what happened around the problem, and when,
@@ -58,6 +60,22 @@ uv run ruff check .             # lint
 Use **New sample…** to get a pre-filled investigation. There is no save button: every
 edit is in the file as soon as you make it.
 
+### Causes and Events
+
+**Causes | Events** in the top toolbar (Ctrl+4) switches between the two modes. Each fills the window,
+has its own row of controls, and offers three views:
+
+| | Ctrl+1 | Ctrl+2 | Ctrl+3 |
+|---|---|---|---|
+| **Causes** | Diagram | Both | Table (the bones, with details) |
+| **Events** | Timeline | Both | Table (the events, with details) |
+
+**⇄** puts the picture beside the table instead of above it. Each mode keeps its own view, split
+sizes, selection and zoom while fishy is open; views and split sizes are also kept after a restart. The rest of the top toolbar belongs to the whole project. In a narrow window,
+buttons that don't fit are under **»** at the end of the row.
+
+Undo works across both modes, so the status bar says what was undone.
+
 ### Editing
 
 Keys in the tree (when not typing in a cell):
@@ -74,9 +92,8 @@ Keys in the tree (when not typing in a cell):
 | + / − | Expand / collapse |
 
 Window-wide shortcuts: Ctrl+Z / Ctrl+Y undo/redo · Ctrl+F find · Ctrl+Shift+F filter ·
-Ctrl+1 top pane only · Ctrl+2 editor only · Ctrl+3 both · Ctrl+4 switch between diagram and
-events · Ctrl+0 fit diagram ·
-Ctrl+E zoom to selection · Ctrl+Shift+E export · Ctrl+Shift+C copy diagram image ·
+Ctrl+1 picture only · Ctrl+2 both · Ctrl+3 table only · Ctrl+4 switch between Causes and Events ·
+Ctrl+0 fit · Ctrl+E zoom to selection · Ctrl+Shift+E export · Ctrl+Shift+C copy diagram image ·
 Ctrl+, settings.
 
 Other ways to edit:
@@ -106,7 +123,7 @@ preview beside the editor:
   title. Click the checkbox to toggle it, right-click for every state, click the title to edit
   the task.
 - **Links to events:** **Link event…** inserts `[[event:N]]`, shown as the event's current title
-  and time. Click it to open the event.
+  and time. Click it to open the event; **Show in Events** there goes to it.
 - **Convert to task:** put the cursor on a `- [ ]` line (or select several) and press
   **Convert to task**. When you save, each becomes a task linked to this cause and the line
   becomes its reference; nothing else in the entry changes. `- [x]` lines become done tasks.
@@ -148,9 +165,10 @@ Task states (names, colors, checkbox icons, which ones count as done) are edited
 ### Events
 
 Events are the noteworthy things that happened around the problem: incidents, changes, tests.
-The **Diagram | Events** switch above the diagram (Ctrl+4) shows them in its place, with the bone
-table and details still below. **Pop out** moves them to their own window, beside the diagram;
-**Put back** returns them.
+They have their own mode (Ctrl+4), with a timeline, a table, and the selected event's details beside
+the table: its description, and the entries that mention it. Double-click one of those to go to it in
+Causes. **Pop out** moves events to their own window, to see them beside the causes; **Put back** returns
+them.
 
 Each event has a title, one exact date and time (local, to the minute), a category and an
 optional Markdown description. **+ Event** adds one; double-click or Enter edits it, Delete
@@ -158,8 +176,7 @@ deletes it, and right-click also changes its category. Every change can be undon
 time hasn't come yet are in italics and marked *(upcoming)*. Search and the category box narrow the
 list, and column headings sort it. Opening an event lists the entries that mention it.
 
-**Table | Timeline** switches between the list and a time axis. They share the selection, the
-search and the category filter. On the timeline:
+The timeline and the table share the selection, the search and the category filter. On the timeline:
 
 - The wheel zooms time around the pointer (text stays the same size), dragging moves, and **Fit**
   (Ctrl+0) shows everything. Shift+wheel moves sideways.
@@ -175,7 +192,7 @@ through the entries that link to them.
 
 ### Levels, statuses and the legend
 
-- **Definitions** (second toolbar) edits names, colors, definitions, order and
+- **Definitions** (top toolbar) edits names, colors, definitions, order and
   defaults. Level order is severity (top = most severe), which drives roll-up. Deleting a
   level or status that's in use asks where to move its causes. Each status has a fixed
   meaning (not started / active / blocked / review / done) used for progress summaries.
@@ -188,7 +205,7 @@ through the entries that link to them.
 
 ### Theme
 
-**Theme** (second toolbar) is System, Light or Dark, remembered between sessions. System
+**Theme** (top toolbar) is System, Light or Dark, remembered between sessions. System
 follows the Windows app mode and changes with it. The diagram canvas and legend stay white
 in both modes, like paper, so they always match the exported image and the level colors keep
 their meaning. All UI colors live in `fishy/theme.py`; widgets opt in with properties
@@ -270,6 +287,7 @@ fishy/
     evidence_bar.py    # the bar offering a pre-filled entry
     markdown_view.py   # QTextBrowser that renders entries and loads project images
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
+    switch.py          # joined buttons: Causes | Events, and each mode's views
     date_input.py      # typing dates the way date fields show them
     event_timeline.py  # draws the event timeline: zoom, pan, clicks, keys
     events.py          # events panel, editor, picker, pop-out window
@@ -293,7 +311,7 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 469 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 496 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

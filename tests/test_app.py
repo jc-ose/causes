@@ -253,14 +253,14 @@ def test_progress_summary(win):
 
 
 def test_maximize_and_layout_is_remembered(win, qtbot, tmp_path):
-    win.show_panes("editor")
+    win.show_panes("table")
     assert not win.view.isVisible() and win.editor_split.isVisible()
     win.toggle_orientation()
     win.close()
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     w2 = MainWindow(settings)
     qtbot.addWidget(w2)
-    assert w2.pane_actions["editor"].isChecked()
+    assert w2.pane_switch.key() == "table"
     assert w2.main_split.orientation() == Qt.Orientation.Horizontal
 
 

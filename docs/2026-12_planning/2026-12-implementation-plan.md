@@ -1,8 +1,8 @@
 # fishy: December 2026 implementation plan
 
-Status: **approved** 2026-12-22. Phases 1–5 are done. Phase 5 build steps: `docs/superpowers/plans/2026-12-23-phase-5-event-timeline.md`. Source: `2026-12-upgrade-plan.md`.
+Status: **approved** 2026-12-22. Phases 1–6 are done. Phase 6 build steps: `docs/superpowers/plans/2026-12-27-modes.md`. Source: `2026-12-upgrade-plan.md`.
 
-This plan covers all 3 bugs, 8 enhancements and the Events feature, in six phases. Each phase leaves the app usable and can ship alone. Bug causes come from reading the code; each fix starts with a failing test that confirms the cause.
+This plan covers all 3 bugs, 8 enhancements and the Events feature, in seven phases. Each phase leaves the app usable and can ship alone. Bug causes come from reading the code; each fix starts with a failing test that confirms the cause.
 
 ## 1. Decisions
 
@@ -10,7 +10,7 @@ This plan covers all 3 bugs, 8 enhancements and the Events feature, in six phase
 
 | Question | Decision |
 |---|---|
-| Where Events lives | A Diagram / Events switch on the top pane, plus a pop-out window |
+| Where Events lives | Its own mode, beside Causes, plus a pop-out window (changed 2026-12-27; it was a switch on the top pane) |
 | Event time | One exact date and time. No durations, date-only or approximate times |
 | Evidence prompts | A non-blocking bar, not a pop-up |
 | Timeline and Events | Separate views. Timeline becomes the investigation's activity log, with a choice of what shows |
@@ -42,7 +42,8 @@ These fill gaps in the notes. They are proposals, not things you asked for.
 | 3. Task icons | SVG icon set for task states | Enh. 5 | Your SVGs | v4 |
 | 4. Events: data and table | Event records, categories, table view, links, CSV | Feature 1, 1.1 (table) | – | v5 |
 | 5. Events: visual timeline | Time axis, gap breaks, future events | Feature 1.1 (visual), 1.2, 1.3 | Phase 4 | v6 |
-| 6. Timeline choices | Choose which activity shows | Enh. 6 | Phases 3 and 4 | No change |
+| 6. Causes and Events modes | Two modes, each with its own views and controls | Added 2026-12-27 | Phases 4 and 5 | No change |
+| 7. Activity | Choose which activity shows | Enh. 6 | Phases 3 and 4 | No change |
 
 Older files upgrade when opened, with a backup beside them, as they do now. Once upgraded, a file can't be opened by an older copy of fishy.
 
@@ -123,7 +124,7 @@ The link stays live; the copied details are a snapshot from closure. Copied note
 - One color, with no gradients, embedded images or text
 - One consistent family, with a license that allows redistribution
 
-**File format v4:** adds the icon name, clears leftover pins (bug 2), and starts marking whether each history record came from an edit, undo or redo. Phase 6 needs that last item, and it only works from the day it is added.
+**File format v4:** adds the icon name, clears leftover pins (bug 2), and starts marking whether each history record came from an edit, undo or redo. Phase 7 needs that last item, and it only works from the day it is added.
 
 ## 6. Phase 4: Events, data and table
 
@@ -165,7 +166,16 @@ The link stays live; the copied details are a snapshot from closure. Copied note
 
 Done when: no labels overlap with 50 events, including several at the same minute, and spans from one hour to two years are readable.
 
-## 8. Phase 6: Timeline choices
+## 8. Phase 6: Causes and Events modes
+
+Added 2026-12-27, after using phase 5: swapping only the top pane was hard to find, and left the bone table under the events.
+
+- **Causes | Events** in the top toolbar, left of *Definitions*. Each mode fills the window and has its own controls and three views: Diagram, Both or Table for Causes; Timeline, Both or Table for Events.
+- Events gains a read-only details panel beside its table.
+- The pop-out window stays, to see events and causes side by side. Tasks and Activity stay as separate windows.
+- No file format change.
+
+## 9. Phase 7: Activity
 
 The evidence Timeline is renamed **Activity** (decided 2026-12-23), so that *Timeline* means only the event one. It gains checkboxes: **Evidence, Level changes, Status changes, Task changes, Events**. Only Evidence is ticked at first, so it looks as it does today; your choice is remembered.
 
@@ -177,17 +187,17 @@ Limits:
 - Roll-up level changes don't appear, because they are calculated rather than recorded.
 - History stores levels by id, so a renamed level shows its current name. Deleted ones are recovered from their deletion record.
 
-## 9. Every phase
+## 10. Every phase
 
 - Tests first, with the existing suite passing. Bug 3 changes behavior that current tests may expect, so those tests are updated deliberately.
 - Upgrade tests from every earlier file version, plus a trial on a *copy* of `user-testing/test00.fishy`.
 - Light and dark themes, keyboard access and undo/redo checked for anything new.
 - `requirements.md` and `README.md` updated in the same phase.
 
-## 10. Not included
+## 11. Not included
 
 Direct links between events and bones or tasks, event durations, event import, image export of the event timeline, adding your own icons inside the app, status roll-up, packaging, and the full investigation report.
 
-## 11. Next step
+## 12. Next step
 
 On approval, phase 1 gets a step-by-step build plan in `docs/superpowers/plans/`. Each later phase gets its own when it starts, so it can absorb what the earlier ones teach us.
