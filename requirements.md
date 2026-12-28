@@ -1,6 +1,6 @@
 # App: fishy (name may change)
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–6 (v0.19)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 (v0.20)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -14,7 +14,8 @@
 > v0.16 records phase 3 (FR-6.3, FR-9.2, §10.1 schema v4);
 > v0.17 records phase 4 (§4.10, UI-2, FR-8.5, FR-8.6, §10.1 schema v5, Q23, Q24);
 > v0.18 records phase 5 (FR-10.4, FR-10.8 – FR-10.11, §10.1 schema v6, Q25);
-> v0.19 records phase 6 (UI-2, FR-10.4, FR-10.12, §10.1, Q1, Q23).
+> v0.19 records phase 6 (UI-2, FR-10.4, FR-10.12, §10.1, Q1, Q23);
+> v0.20 records phase 7 (FR-5.6, FR-9.1, §10.1, Q24, Q25).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -142,7 +143,7 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-5.3** Images can be pasted from the clipboard, dragged in, or picked from disk. They are stored in the project file and rendered inline as previews. Clicking a preview opens it full-size.
 - **FR-5.4** Entries are freely editable after creation, which updates `updated_at`. No per-entry revision history is required; the general `history` table (FR-6.3) still records that an edit happened.
 - **FR-5.5** Edit and preview modes: an edit box with live preview, or toggle between them.
-- **FR-5.6** A project-wide "timeline" view listing all log entries across bones in chronological order.
+- **FR-5.6 Activity.** A project-wide list, by date, of log entries and, when ticked, level, status and task changes and events. Only evidence is ticked at first; the choice is remembered per computer. Events sit at the time they happened, everything else at the time it was recorded. Undone changes are left out (where schema v4 recorded the undo); a redone one returns at its original time. Opening a row goes to its entry, cause, task or event. Names of deleted levels, statuses, task states and causes come from the history.
 - **FR-5.7** Raw HTML in entries is not rendered (it shows as text), and `javascript:` links are not clickable, so pasted content can't inject markup.
 - **FR-5.8 Evidence offers.** Choosing a different level for a cause (grid, details panel or right-click menu) offers a pre-filled entry in a non-blocking bar at the bottom of the details panel. Showing it never moves anything above it, so a quick second click can't land on another row. The entry records the old and new level, with a *Details* section to complete.
   - The bar never takes focus. A newer change replaces it. It goes away when its entry is saved, it is dismissed, another bone is selected, its change is undone or reversed by hand, or no cause is left to receive it. Cancelling the editor keeps it.
@@ -180,7 +181,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 
 - **FR-9.1** A task is its own record with a stable id (never reused). Fields: title (required),
   notes (plain text), state, assignee (free text), due date (date only), critical flag, plus
-  timestamp and user stamps. It links to **zero or more** bones, categories included.
+  timestamp and user stamps. It links to **zero or more** bones, categories included. In the task
+  window every field saves as you leave it, and Enter closes the window.
 - **FR-9.2** Task states are configurable in the Levels & statuses dialog (tab *Task states*):
   name, color, icon, role, default, order. The icon is one of 13 that ship with fishy
   (`fishy/resources/`), drawn in the state's color, or *Text symbol* for a glyph of your own.
@@ -508,6 +510,9 @@ above in these deliberate ways:
 - **Modes (2026-12 phase 6):** the main window's center is a `QStackedWidget` of a causes page and
   `EventsPanel`, which moves whole into `EventsWindow` when popped out. Shortcuts shared by both modes
   belong to the main window, because Qt ignores those of a hidden toolbar.
+- **Activity (2026-12 phase 7):** `fishy/activity.py` reads `history` rows. Rows about the same thing
+  and the same fields form a stack: an undo removes the last change and a redo puts it back, so what is
+  left always adds up to the current state. New rows are read incrementally by id.
 
 ## 11. Decisions
 
@@ -534,12 +539,12 @@ above in these deliberate ways:
 | Q17 | What happens to a deleted bone's tasks? | They stay, unlinked, visible in the Tasks window (FR-9.6). |
 | Q18 | Existing `- [ ]` lines in entries? | A *Convert to task* action, non-disruptive to the entry (FR-9.7). |
 | Q19 | Assignee? | Free text with suggestions from names already used (FR-9.1). |
-| Q20 | Where does the all-tasks list live? | A separate non-modal window, like the Timeline (FR-9.8). |
+| Q20 | Where does the all-tasks list live? | A separate non-modal window, like Activity (FR-9.8). |
 | Q21 | Do categories show their causes' tasks? | Yes: grid count and Tasks section roll up (FR-9.5, FR-9.10). Parent causes do too when *Roll up tasks to parent causes* is on in Settings (per computer, off by default). |
 | Q22 | Prompt for evidence with a pop-up? | No. A non-blocking bar, so quick edits aren't interrupted (FR-5.8, FR-9.11). |
 | Q23 | Where do events live? | In a mode of their own, or popped out to a window (UI-2). Changed from swapping with the diagram, which left the bone table under the events. |
-| Q24 | Merge events and the evidence timeline? | No. They stay separate views (FR-5.6, §4.10). |
-| Q25 | Two things called *Timeline*? | The evidence list becomes *Activity* in phase 7, when it also gains level, status and task changes. |
+| Q24 | Merge events and the evidence timeline? | No. They stay separate views (FR-5.6, §4.10). Activity can list events among the rest. |
+| Q25 | Two things called *Timeline*? | The evidence list is now *Activity*, with level, status and task changes too. |
 
 ### 11.2 Open
 

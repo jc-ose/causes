@@ -94,14 +94,14 @@ def test_state_menu_lists_states(qtbot, doc_with_cause):
 
 
 def test_timeline_summary_shows_task_title(qtbot, doc_with_cause):
-    from fishy.views.evidence import TimelineDialog
+    from fishy.views.activity import ActivityDialog
 
     doc, cause = doc_with_cause
     t = doc.add_task("Pull records", [cause])
     doc.add_log_entry(cause, f"- [[task:{t}]]")
-    dlg = TimelineDialog(doc)
+    dlg = ActivityDialog(doc)
     qtbot.addWidget(dlg)
-    assert dlg.tree.topLevelItem(0).text(2) == "Pull records"
+    assert dlg.tree.topLevelItem(0).text(3) == "Pull records"
 
 
 def test_task_states_tab_add_and_edit(qtbot, doc, monkeypatch):

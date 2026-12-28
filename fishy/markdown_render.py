@@ -296,7 +296,7 @@ def _event_text(event_label: EventLabel | None, event_id: int) -> str:
 def summary_line(md: str, bone_label: BoneLabel | None = None, limit: int = 140,
                  task_label: TaskLabel | None = None,
                  event_label: EventLabel | None = None) -> str:
-    """First meaningful line as plain text (collapsed entries, timeline, FR-5.1b)."""
+    """First meaningful line as plain text (collapsed entries, Activity, FR-5.1b)."""
     text = ATTACHMENT_REF.sub(lambda m: f"[image: {m.group(1) or 'image'}]", md or "")
     text = _TASK_TOKEN.sub(lambda m: _hold(_task_title(task_label, m)), text)
     text = EVENT_REF.sub(lambda m: _hold(_event_text(event_label, int(m.group(1)))), text)

@@ -26,7 +26,6 @@ from fishy.views.choices_dialog import ChoicesDialog
 from fishy.views.events import EventEditor, event_label_fn
 from fishy.views.evidence import (
     EntryEditor,
-    TimelineDialog,
     bone_label_fn,
     make_markdown_view,
 )
@@ -543,17 +542,6 @@ def test_delete_moves_on_to_the_next_event(win):
     assert panel.current_event() == a
     panel.delete_current()
     assert panel.current_event() is None
-
-
-def test_the_timeline_keeps_its_row_when_events_change(doc_with_cause, qtbot):
-    doc, bone = doc_with_cause
-    doc.add_log_entry(bone, "one")
-    doc.add_log_entry(bone, "two")
-    dlg = TimelineDialog(doc)
-    qtbot.addWidget(dlg)
-    dlg.tree.setCurrentItem(dlg.tree.topLevelItem(1))
-    doc.add_event("x", T1)
-    assert dlg.tree.currentItem().text(2) == "two"
 
 
 def test_going_to_an_entry_brings_the_main_window_forward(win, monkeypatch):

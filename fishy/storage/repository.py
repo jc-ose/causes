@@ -244,6 +244,13 @@ class Repository:
             "SELECT * FROM history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
+    def history_since(self, last_id: int, entities: Iterable[str]) -> list[dict[str, Any]]:
+        """History rows about these entities written after row `last_id`, oldest first."""
+        entities = tuple(entities)
+        return [dict(r) for r in self.conn.execute(
+            f"SELECT * FROM history WHERE id > ? AND entity IN ({','.join('?' * len(entities))}) "
+            "ORDER BY id", (last_id, *entities))]
+
     # ===================================================================== #
     # Users (FR-6.4 – 6.6)
     # ===================================================================== #
@@ -842,7 +849,7 @@ class Repository:
                           r["created_at"])
 
     def all_log_entries(self) -> list[LogEntry]:
-        """Every entry in the project, oldest first (for the timeline, FR-5.6)."""
+        """Every entry in the project, oldest first (for Activity, FR-5.6)."""
         return [_entry(r) for r in self.conn.execute(
             "SELECT * FROM log_entry ORDER BY created_at, id")]
 

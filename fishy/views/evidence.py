@@ -1,4 +1,4 @@
-"""Evidence log UI (FR-5.x): entry cards, the entry editor, image viewer, timeline.
+"""Evidence log UI (FR-5.x): entry cards, the entry editor, image viewer.
 
 * `EvidenceLog` — the list of a cause's entries inside the details panel. Each
   entry is a card with its rendered markdown. Cards can be collapsed to one
@@ -7,7 +7,6 @@
 * `EntryEditor` — add/edit an entry: markdown on the left, live preview on the
   right (FR-5.5). Paste or drop images, or insert them from disk (FR-5.3).
 * `ImageViewer` — full-size view of an attached image, with Save As.
-* `TimelineDialog` — every entry in the project in date order (FR-5.6).
 
 Images added in the editor are stored right away but don't belong to an entry
 until it's saved. Cancelling discards them, so nothing is left behind.
@@ -19,7 +18,7 @@ import mimetypes
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QIODevice, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QImage, QKeySequence, QPixmap, QShortcut, QTextCursor
+from PySide6.QtGui import QImage, QKeySequence, QPixmap, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -27,7 +26,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
@@ -38,8 +36,6 @@ from PySide6.QtWidgets import (
     QSplitter,
     QToolBar,
     QToolButton,
-    QTreeWidget,
-    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -738,83 +734,4 @@ class EvidenceLog(QWidget):
             self.doc.move_log_entry(entry_id, pos + delta)
 
 
-# =========================================================================== #
-# Timeline
-# =========================================================================== #
-
-
-class TimelineDialog(QDialog):
-    """Every evidence entry in the project, in date order (FR-5.6)."""
-
-    openEntry = Signal(int, int)  # bone id, entry id
-
-    def __init__(self, doc: ProjectDocument, parent=None) -> None:
-        super().__init__(parent)
-        self.doc = doc
-        self.setWindowTitle("Evidence timeline")
-        self.resize(900, 520)
-        layout = QVBoxLayout(self)
-        top = QHBoxLayout()
-        self.count = QLabel()
-        top.addWidget(self.count)
-        top.addStretch(1)
-        self.newest_first = QAction("Newest first", self, checkable=True)
-        newest = QToolButton()
-        newest.setDefaultAction(self.newest_first)
-        self.newest_first.toggled.connect(self.refresh)
-        top.addWidget(newest)
-        layout.addLayout(top)
-        self.tree = QTreeWidget()
-        self.tree.setHeaderLabels(["When", "Bone", "Entry", "Author"])
-        self.tree.setRootIsDecorated(False)
-        self.tree.setAlternatingRowColors(True)
-        self.tree.setUniformRowHeights(True)
-        header = self.tree.header()
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        header.resizeSection(0, 140)
-        header.resizeSection(1, 260)
-        self.tree.itemActivated.connect(self._activated)
-        layout.addWidget(self.tree, 1)
-        hint = QLabel("Double-click an entry to show it in the editor.")
-        theme.mark(hint, muted=True)
-        layout.addWidget(hint)
-        doc.logChanged.connect(self.refresh)
-        doc.changed.connect(self.refresh)
-        doc.tasksChanged.connect(self.refresh)
-        doc.eventsChanged.connect(self.refresh)
-        self.refresh()
-
-    def refresh(self, *_args) -> None:
-        doc = self.doc
-        label = bone_label_fn(doc)
-        tl = task_info_fn(doc)
-        ev = event_label_fn(doc)
-        users = doc.repo.users()
-        entries = doc.repo.all_log_entries()
-        if self.newest_first.isChecked():
-            entries.reverse()
-        current = self.tree.currentItem()
-        keep = current.data(0, Qt.ItemDataRole.UserRole) if current else None
-        self.tree.clear()
-        for e in entries:
-            author = users[e.created_by].display_name if e.created_by in users else ""
-            text = e.title or summary_line(e.body_md, label, task_label=tl,
-                                           event_label=ev) or "(empty entry)"
-            item = QTreeWidgetItem([local_time(e.created_at), label(e.bone_id) or "",
-                                    text, author])
-            item.setData(0, Qt.ItemDataRole.UserRole, (e.bone_id, e.id))
-            item.setToolTip(2, summary_line(e.body_md, label, limit=400, task_label=tl,
-                                            event_label=ev))
-            self.tree.addTopLevelItem(item)
-            if keep is not None and tuple(keep) == (e.bone_id, e.id):
-                self.tree.setCurrentItem(item)
-        n = len(entries)
-        self.count.setText(f"{n} entr{'y' if n == 1 else 'ies'} across "
-                           f"{len({e.bone_id for e in entries})} causes")
-
-    def _activated(self, item: QTreeWidgetItem, _col: int) -> None:
-        bone_id, entry_id = item.data(0, Qt.ItemDataRole.UserRole)
-        self.openEntry.emit(bone_id, entry_id)
-
-
-__all__ = ["EntryEditor", "EvidenceLog", "ImageViewer", "TimelineDialog", "png_bytes"]
+__all__ = ["EntryEditor", "EvidenceLog", "ImageViewer", "png_bytes"]

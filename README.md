@@ -27,6 +27,8 @@ See [requirements.md](requirements.md) for the full specification.
   their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **December 2026 upgrade, phase 7: done.** Activity replaces the evidence timeline: evidence, changes
+  and events in one list. Enter closes the task window.
 - **December 2026 upgrade, phase 6: done.** Two modes, Causes and Events, each with its own views and
   controls, and a details panel for events. No change to the file format.
 - **December 2026 upgrade, phase 5: done.** Events on a visual timeline, true to scale, with long
@@ -139,8 +141,16 @@ Diagram-only view the bar is hidden along with the details panel.
 
 Each entry is a card showing its author and time (and who last edited it). Cards can be
 collapsed to a single line, reordered with ▲/▼ in **Manual order**, or shown **By date**.
-**Timeline** (Ctrl+T) lists every entry in the project in date order; double-click one to jump
-to it.
+
+### Activity
+
+**Activity** (Ctrl+T) lists what happened in the investigation, by date. Tick what to show: evidence
+entries, level changes, status changes, task changes and events. Only evidence is ticked at first, and
+your choice is remembered. Events sit at the time they happened, everything else at the time it was
+recorded. Double-click a row to open its entry, cause, task or event.
+
+Changes you undid aren't listed, except in projects from before December 2026, where undos weren't
+recorded as such. Roll-up levels are calculated, so their changes aren't listed either.
 
 ### Tasks
 
@@ -149,7 +159,7 @@ Each bone's details panel has a **Tasks** section: **+ Add** creates a task link
 category also lists the tasks of its causes, grouped by cause. Click a checkbox to toggle
 done, right-click it for every state, Ctrl+Shift+Enter cycles states, double-click to edit
 (title, state, assignee, due date, critical, notes, linked bones, and the entries that
-reference it). Done tasks are hidden until you press **Show done**. Overdue dates are red;
+reference it). In the task window, Enter closes it; what you typed is saved. Done tasks are hidden until you press **Show done**. Overdue dates are red;
 ⚑ marks critical tasks. The grid's **Tasks** column shows closed/total for each bone: `2/10` is
 two closed and eight open, `—` is no tasks, and ⚑ means an open one is critical. Turn on
 **Settings → Roll up tasks to parent causes** to have parent causes count and list their
@@ -264,6 +274,7 @@ move on. Exports ignore the filter, and it isn't saved with the project.
 fishy/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
+  activity.py          # history rows -> changes still in effect; no Qt
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
                        #   004_task_icons.sql (v4), 005_events.sql (v5),
@@ -283,7 +294,8 @@ fishy/
     details_panel.py   # selected bone: title, level + pin, status, description, stamps
     choices_dialog.py  # Definitions: levels, statuses, task states, event categories
     legend.py          # diagram legend (levels + definitions, status key)
-    evidence.py        # evidence log cards, entry editor, image viewer, timeline
+    evidence.py        # evidence log cards, entry editor, image viewer
+    activity.py        # the Activity window
     evidence_bar.py    # the bar offering a pre-filled entry
     markdown_view.py   # QTextBrowser that renders entries and loads project images
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
@@ -311,7 +323,7 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 496 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 524 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

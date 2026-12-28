@@ -179,7 +179,7 @@ class DetailsPanel(QWidget):
         self.refresh(force=True)
 
     def reveal_entry(self, entry_id: int) -> None:
-        """Expand an entry's card and scroll it into view (used by the timeline)."""
+        """Expand an entry's card and scroll it into view (used by Activity)."""
         self.evidence.collapsed.discard(entry_id)
         self.evidence.refresh()
         card = self.evidence.card_for(entry_id)

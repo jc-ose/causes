@@ -112,7 +112,7 @@ class MainWindow(QMainWindow):
         self.tree.moveDownRequested.connect(lambda b: self._keep(b, self.doc.move_down))
         self.tree.deleteRequested.connect(self.delete_bone)
         self.details.evidence.boneLinkClicked.connect(self.select_bone)
-        self.timeline: QDialog | None = None
+        self.activity: QDialog | None = None
         self.tasks_window: QDialog | None = None
         self._bone_left: int | None = None  # current when Causes was last left
 
@@ -230,9 +230,9 @@ class MainWindow(QMainWindow):
                                      tip="Edit levels, statuses, task states and event "
                                          "categories: names, colors and order")
         bar.addAction(self.choices_act)
-        self.timeline_act = self._act("Timeline", self.show_timeline, "Ctrl+T",
-                                      tip="Every evidence entry in the project, by date")
-        bar.addAction(self.timeline_act)
+        self.activity_act = self._act("Activity", self.show_activity, "Ctrl+T",
+                                      tip="Evidence, changes and events, by date")
+        bar.addAction(self.activity_act)
         self.tasks_act = self._act("Tasks", self.show_tasks, "Ctrl+Shift+T",
                                    tip="Every task in the project: sort, filter, edit, export")
         bar.addAction(self.tasks_act)
@@ -497,6 +497,10 @@ class MainWindow(QMainWindow):
             from fishy.views.tasks import close_task_editors
 
             close_task_editors(self.doc)  # they save typed text, so before the file closes
+            if self.activity is not None:  # before that too: it reads the file
+                self.activity.close()
+                self.activity.deleteLater()
+                self.activity = None
             self.details._flush()
             self.details.set_document(None)
             self.doc.close()
@@ -506,9 +510,6 @@ class MainWindow(QMainWindow):
         self._lock = lock
         self.doc = doc
         enabled = doc is not None
-        if self.timeline is not None:
-            self.timeline.close()
-            self.timeline = None
         if self.tasks_window is not None:
             self.tasks_window.close()
             self.tasks_window = None
@@ -516,7 +517,7 @@ class MainWindow(QMainWindow):
             self.events_window.close()
         self.events_panel.set_document(doc)
         for act in [*self.edit_actions, *self.export_actions, self.copy_act, self.rollup_act,
-                    self.status_act, self.legend_act, self.choices_act, self.timeline_act,
+                    self.status_act, self.legend_act, self.choices_act, self.activity_act,
                     self.tasks_act]:
             act.setEnabled(enabled)
         for w in (self.problem_edit, self.style_box, self.find_box, self.tree, self.legend_pos,
@@ -892,17 +893,21 @@ class MainWindow(QMainWindow):
         if self.doc:
             ChoicesDialog(self.doc, self.settings, self).exec()
 
-    def show_timeline(self) -> None:
-        from fishy.views.evidence import TimelineDialog
+    def show_activity(self) -> None:
+        from fishy.views.activity import ActivityDialog
+        from fishy.views.tasks import open_task_editor
 
         if not self.doc:
             return
-        if self.timeline is None:
-            self.timeline = TimelineDialog(self.doc, self)
-            self.timeline.openEntry.connect(self.open_entry)
-        self.timeline.show()
-        self.timeline.raise_()
-        self.timeline.activateWindow()
+        if self.activity is None:
+            self.activity = ActivityDialog(self.doc, self.settings, self)
+            self.activity.openEntry.connect(self.open_entry)
+            self.activity.openBone.connect(self.show_bone)
+            self.activity.openTask.connect(lambda t: open_task_editor(self.doc, t, self))
+            self.activity.openEvent.connect(self.show_event)
+        self.activity.show()
+        self.activity.raise_()
+        self.activity.activateWindow()
 
     def show_tasks(self) -> None:
         from fishy.views.tasks import TasksWindow
@@ -951,10 +956,13 @@ class MainWindow(QMainWindow):
         self.raise_()  # it may be behind the popped-out events
         self.activateWindow()
 
-    def show_bone_in_front(self, bone_id: int) -> None:
+    def show_bone(self, bone_id: int) -> None:
         """Go to a cause from elsewhere: another mode or window."""
         self._show_causes()
         self.select_bone(bone_id)
+
+    def show_bone_in_front(self, bone_id: int) -> None:
+        self.show_bone(bone_id)
         self.raise_()
         self.activateWindow()
 

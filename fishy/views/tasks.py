@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QSettings, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QDate, QEvent, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
@@ -249,6 +249,8 @@ class TaskEditor(QDialog):
         self.add_bone_btn.clicked.connect(self._add_bone)
         self.remove_bone_btn = QPushButton("Remove")
         self.remove_bone_btn.clicked.connect(self._remove_bone)
+        for button in (self.add_bone_btn, self.remove_bone_btn):
+            button.setAutoDefault(False)  # Enter closes
         bone_buttons.addWidget(self.add_bone_btn)
         bone_buttons.addWidget(self.remove_bone_btn)
         bone_buttons.addStretch(1)
@@ -266,10 +268,27 @@ class TaskEditor(QDialog):
         layout.addWidget(self.stamps)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
+        self.close_btn = buttons.button(QDialogButtonBox.StandardButton.Close)
+        self.close_btn.setDefault(True)
         layout.addWidget(buttons)
+        # Enter acts on these when they have the focus, instead of closing.
+        for widget in (self.bones, self.refs, self.add_bone_btn, self.remove_bone_btn):
+            widget.installEventFilter(self)
 
         doc.tasksChanged.connect(self.refresh)
         self.refresh()
+        self.title.setFocus()
+        self.title.selectAll()  # typing replaces "New task"
+
+    def eventFilter(self, watched, event) -> bool:
+        if event.type() == QEvent.Type.KeyPress and \
+                event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if isinstance(watched, QPushButton):
+                watched.click()
+            elif (item := watched.currentItem()) is not None:
+                watched.itemActivated.emit(item)
+            return True
+        return super().eventFilter(watched, event)
 
     # ----- display -------------------------------------------------------- #
 

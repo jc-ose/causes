@@ -111,6 +111,7 @@ QToolTip {{ color: {t.text}; background: {t.tooltip_base}; border: 1px solid {t.
 """
 
 
+@lru_cache(maxsize=256)
 def swatch(color: str, size: int = 12) -> QIcon:
     """A rounded square in a level's, status's or category's color."""
     pm = QPixmap(size, size)

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QDialog, QMessageBox
 from fishy.app import MainWindow, create_sample_project
 from fishy.markdown_render import attachment_ids, render, summary_line
 from fishy.storage import Repository
-from fishy.views.evidence import EntryEditor, ImageViewer, TimelineDialog, png_bytes
+from fishy.views.evidence import EntryEditor, ImageViewer, png_bytes
 from fishy.views.markdown_view import MarkdownView
 
 
@@ -290,17 +290,17 @@ def test_image_viewer(win, qtbot):
 
 
 def test_timeline_lists_entries_and_opens_them(win, qtbot):
-    win.show_timeline()
-    tl: TimelineDialog = win.timeline
+    win.show_activity()
+    tl = win.activity
     assert tl.tree.topLevelItemCount() == 3
-    assert tl.tree.topLevelItem(0).text(2) == "Calibration check"  # oldest first
-    assert "3 entries across 3 causes" == tl.count.text()
+    assert tl.tree.topLevelItem(0).text(3) == "Calibration check"  # oldest first
+    assert tl.count.text().startswith("3 entries across 3 causes")
     tl.newest_first.setChecked(True)
-    assert tl.tree.topLevelItem(2).text(2) == "Calibration check"
+    assert tl.tree.topLevelItem(2).text(3) == "Calibration check"
     item = tl.tree.topLevelItem(2)
     tl._activated(item, 0)
-    bone_id, entry_id = item.data(0, Qt.ItemDataRole.UserRole)
+    _kind, bone_id, entry_id = item.data(0, Qt.ItemDataRole.UserRole)
     assert win.tree.current_bone() == bone_id
     assert win.details.evidence.card_for(entry_id) is not None
     win.doc.add_log_entry(bone(win, "HVAC"), "new")  # timeline stays live
-    assert tl.tree.topLevelItemCount() == 4
+    qtbot.waitUntil(lambda: tl.tree.topLevelItemCount() == 4)

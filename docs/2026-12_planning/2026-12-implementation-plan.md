@@ -1,6 +1,6 @@
 # fishy: December 2026 implementation plan
 
-Status: **approved** 2026-12-22. Phases 1–6 are done. Phase 6 build steps: `docs/superpowers/plans/2026-12-27-modes.md`. Source: `2026-12-upgrade-plan.md`.
+Status: **approved** 2026-12-22. All seven phases are done. Phase 7 build steps: `docs/superpowers/plans/2026-12-27-phase-7-activity.md`. Source: `2026-12-upgrade-plan.md`.
 
 This plan covers all 3 bugs, 8 enhancements and the Events feature, in seven phases. Each phase leaves the app usable and can ship alone. Bug causes come from reading the code; each fix starts with a failing test that confirms the cause.
 
