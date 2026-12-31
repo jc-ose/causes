@@ -1,6 +1,11 @@
-# Task icon credits
+# Credits
 
-The icons in this folder come from five open icon sets, by way of
+`logo.jpg` is the Causes logo, made by the project's owner. `app.ico` is its tail, cropped, at sizes
+from 16 to 192 px.
+
+## Task icons
+
+The task icons (the SVG files) in this folder come from five open icon sets, by way of
 [TW Icons](https://github.com/morosanuae/tw-icons). The files are unmodified; Causes draws them
 in each task state's color, and `arrow-right-circle` slightly smaller to match the rest.
 

@@ -320,6 +320,12 @@ move on. Exports ignore the filter, and it isn't saved with the project.
   a shared drive warns you first, and you can still open it anyway. A lock left by a crash is
   cleared automatically on the same computer.
 
+### Logo
+
+The logo shows while Causes starts, for a second or so. Click it to dismiss it; it also goes away if
+there's a question to answer, such as a project that's already open. Its tail is the icon of the
+windows and the taskbar button. Both are in `causes/resources/`.
+
 ## Code layout
 
 ```
@@ -364,7 +370,7 @@ causes/
   event_time.py        # event times: the project's time zone <-> UTC
   evidence_offer.py    # pre-filled entries for level changes and closed tasks; no Qt
   task_icons.py        # the icons a task state can use; no Qt
-  resources/           # the icon files, with their sources and licenses in CREDITS.md
+  resources/           # the logo and the icon files, with their sources and licenses in CREDITS.md
   task_markup.py       # "Convert to task": checkbox lines -> pending -> [[task:N]]; no Qt
   theme.py             # light/dark palettes + stylesheet; follows the OS setting
   filtering.py         # filter rules (text / level / status), no Qt
@@ -380,11 +386,12 @@ causes/
   views/report_dialog.py  # full report window
   views/filter_panel.py   # filter drop-down
   views/settings_dialog.py  # Settings (UI-8)
+  views/splash.py         # the logo at start, and the application icon
   views/wheel_guard.py    # keeps the scroll wheel from changing fields
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 708 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 712 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,
