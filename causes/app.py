@@ -198,6 +198,8 @@ class MainWindow(QMainWindow):
         # Export (FR-8): the button opens the diagram dialog; its menu has the rest.
         self.export_act = self._act("Export…", self.export_diagram, "Ctrl+Shift+E",
                                     tip="Export the diagram as PNG, SVG or PDF")
+        self.report_act = self._act("Full report…", self.export_report,
+                                    tip="The whole investigation as a web page or PDF")
         self.copy_image_act = self._act("Copy diagram image", self.copy_diagram_image,
                                         "Ctrl+Shift+C",
                                         tip="Copy the diagram to the clipboard as an image")
@@ -210,6 +212,7 @@ class MainWindow(QMainWindow):
         export_menu = QMenu(self)
         export_menu.addAction(self.export_act)
         export_menu.addAction(self.copy_image_act)
+        export_menu.addAction(self.report_act)
         export_menu.addSeparator()
         export_menu.addAction(self.outline_act)
         export_menu.addAction(self.copy_outline_act)
@@ -226,9 +229,9 @@ class MainWindow(QMainWindow):
         self.events_csv_act = self._act("Export events (CSV)…", self.export_events_csv,
                                         tip="Every event, for a spreadsheet")
         export_menu.addAction(self.events_csv_act)
-        self.export_actions = [self.export_act, self.copy_image_act, self.outline_act,
-                               self.copy_outline_act, self.json_act, self.tasks_csv_act,
-                               self.events_csv_act]
+        self.export_actions = [self.export_act, self.copy_image_act, self.report_act,
+                               self.outline_act, self.copy_outline_act, self.json_act,
+                               self.tasks_csv_act, self.events_csv_act]
         bar.addSeparator()
         self.undo_act = self._act("Undo", self._undo,
                                   "Ctrl+Z")
@@ -790,6 +793,16 @@ class MainWindow(QMainWindow):
             window.statusBar().showMessage(f"Exported to {dlg.last_path}", 6000)
         elif dlg.copied:
             window.statusBar().showMessage("Diagram copied to the clipboard", 4000)
+
+    def export_report(self) -> None:
+        from causes.views.report_dialog import ReportDialog
+
+        if not self.doc:
+            return
+        self.details._flush()
+        dlg = ReportDialog(self.doc, self.measure, self.settings, str(self.doc.path), self)
+        if dlg.exec() and dlg.written:
+            self.statusBar().showMessage(f"Report exported to {' and '.join(dlg.written)}", 8000)
 
     def _events_to_export(self) -> list[int]:
         """The events shown, as in the table: the filter applies."""
