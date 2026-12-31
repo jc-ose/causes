@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from fishy.layout import COMPACT, DEFAULT, layout_fishbone
-from fishy.samples import SAMPLES, typical
-from fishy.views.diagram_view import DiagramScene, DiagramView, qt_measure
+from causes.layout import COMPACT, DEFAULT, layout_fishbone
+from causes.samples import SAMPLES, typical
+from causes.views.diagram_view import DiagramScene, DiagramView, qt_measure
 
 from .test_layout import assert_clean
 

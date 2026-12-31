@@ -10,13 +10,13 @@ import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QMessageBox
 
-from fishy import activity
-from fishy.app import MainWindow
-from fishy.document import ProjectDocument
-from fishy.event_time import event_time
-from fishy.views import tasks as tasks_view
-from fishy.views.activity import ActivityDialog
-from fishy.views.tasks import TaskEditor, open_task_editor
+from causes import activity
+from causes.app import MainWindow
+from causes.document import ProjectDocument
+from causes.event_time import event_time
+from causes.views import tasks as tasks_view
+from causes.views.activity import ActivityDialog
+from causes.views.tasks import TaskEditor, open_task_editor
 
 DATA = Path(__file__).parent / "data"
 ALL = ["evidence", "level", "status", "task", "event"]
@@ -219,7 +219,7 @@ def win(qtbot, tmp_path, settings):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(ProjectDocument.create(tmp_path / "s.fishy", "S", "P", display_name="Ana"))
+    w._set_doc(ProjectDocument.create(tmp_path / "s.causes", "S", "P", display_name="Ana"))
     return w
 
 
@@ -270,12 +270,12 @@ def test_choices_are_remembered(win, settings, tmp_path):
     win.activity.boxes["level"].setChecked(True)
     win.activity.boxes["evidence"].setChecked(False)
     win.activity.newest_first.setChecked(True)
-    win._set_doc(ProjectDocument.create(tmp_path / "2.fishy", "2"))
+    win._set_doc(ProjectDocument.create(tmp_path / "2.causes", "2"))
     assert win.activity is None
     win.show_activity()
     assert win.activity.kinds() == ["level"] and win.activity.newest_first.isChecked()
     win.activity.boxes["level"].setChecked(False)
-    win._set_doc(ProjectDocument.create(tmp_path / "3.fishy", "3"))
+    win._set_doc(ProjectDocument.create(tmp_path / "3.causes", "3"))
     win.show_activity()
     assert win.activity.kinds() == []
 

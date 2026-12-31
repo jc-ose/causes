@@ -6,10 +6,10 @@ import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QMessageBox, QToolButton
 
-from fishy.app import MainWindow
-from fishy.document import ProjectDocument
-from fishy.views.events import EventEditor, open_event_editor
-from fishy.views.tasks import open_task_editor
+from causes.app import MainWindow
+from causes.document import ProjectDocument
+from causes.views.events import EventEditor, open_event_editor
+from causes.views.tasks import open_task_editor
 
 T1, T2 = "2026-11-02T08:15:00Z", "2026-11-03T09:40:00Z"
 
@@ -29,7 +29,7 @@ def win(qtbot, tmp_path, settings):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(ProjectDocument.create(tmp_path / "s.fishy", "S", "P", display_name="T"))
+    w._set_doc(ProjectDocument.create(tmp_path / "s.causes", "S", "P", display_name="T"))
     return w
 
 
@@ -218,7 +218,7 @@ def test_details_let_go_of_a_closed_project(win, linked, tmp_path):
     _bone, event, _entry = linked
     win.show_mode("events")
     win.events_panel.select_event(event)
-    win._set_doc(ProjectDocument.create(tmp_path / "2.fishy", "2"))
+    win._set_doc(ProjectDocument.create(tmp_path / "2.causes", "2"))
     details = win.events_panel.details
     assert details.event_id is None
     a = win.doc.add_event("Second", T1)

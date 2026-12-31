@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from datetime import date
 
-from fishy.domain import Bone, BoneTree, StatusRole, Task, TaskState
-from fishy.domain.tasks import (
+from causes.domain import Bone, BoneTree, StatusRole, Task, TaskState
+from causes.domain.tasks import (
     distinct_assignees,
     is_done,
     is_overdue,

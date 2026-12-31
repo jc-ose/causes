@@ -1,7 +1,11 @@
-# fishy
+# Causes
 
 Root-cause analysis with an auto-generated, always-in-sync fishbone (Ishikawa) diagram.
 See [requirements.md](requirements.md) for the full specification.
+
+Causes used to be called fishy. Your settings carry over, and `.fishy` projects still open: the
+format is the same, so you can rename one to `.causes`, or use **Save copy**. The plans in `docs/`
+keep the old name.
 
 ## Status
 
@@ -38,7 +42,7 @@ See [requirements.md](requirements.md) for the full specification.
   in a table that swaps with the diagram or pops out, linked from evidence with `[[event:N]]`.
   Adds schema v5 (upgrades with a backup, as before).
 - **December 2026 upgrade, phase 3: done.** Task states are drawn with icons. Adds schema v4
-  (older files upgrade with a backup, and older versions of fishy can't open them afterwards).
+  (older files upgrade with a backup, and older versions of Causes can't open them afterwards).
 - **December 2026 upgrade, phase 2: done.** Changing a level or closing a task offers a
   pre-filled evidence entry.
 - **December 2026 upgrade, phase 1: done.** Fixes to the Definitions dialog, leftover pins and
@@ -54,8 +58,8 @@ installer, a full investigation report, status roll-up rules.
 ```powershell
 uv sync                         # creates .venv with Python 3.15, PySide6 and dev tools
 uv run main.py                  # the app; reopens your last project
-uv run main.py path\to\x.fishy  # open a specific project
-uv run python -m fishy.demo     # the milestone 1 layout demo (sample trees, export)
+uv run main.py path\to\x.causes  # open a specific project
+uv run python -m causes.demo     # the milestone 1 layout demo (sample trees, export)
 uv run pytest                   # tests
 uv run ruff check .             # lint
 ```
@@ -74,7 +78,7 @@ has its own row of controls, and offers three views:
 | **Events** | Timeline | Both | Table (the events, with details) |
 
 **⇄** puts the picture beside the table instead of above it. Each mode keeps its own view, split
-sizes, selection and zoom while fishy is open; views and split sizes are also kept after a restart. The rest of the top toolbar belongs to the whole project. In a narrow window,
+sizes, selection and zoom while Causes is open; views and split sizes are also kept after a restart. The rest of the top toolbar belongs to the whole project. In a narrow window,
 buttons that don't fit are under **»** at the end of the row.
 
 Undo works across both modes, so the status bar says what was undone.
@@ -133,7 +137,7 @@ preview beside the editor:
 - **Text:** bold, italic, `code`, lists, `- [ ]` task lists, tables, and fenced code blocks with
   syntax highlighting (`` ```python ``, `` ```sql ``, …).
 - **Images:** paste a screenshot (Ctrl+V), drag image files in, or use **Insert image…**. Images
-  are stored inside the `.fishy` file. Click one in an entry to see it full size or save it.
+  are stored inside the `.causes` file. Click one in an entry to see it full size or save it.
 - **Links to bones:** **Link bone…** inserts `[[bone:N]]`, which always shows the bone's current
   number and title. Click it to jump there.
 - **Links to tasks:** **Link task…** inserts `[[task:N]]`, shown as the task's live checkbox and
@@ -233,7 +237,7 @@ through the entries that link to them.
 **Theme** (top toolbar) is System, Light or Dark, remembered between sessions. System
 follows the Windows app mode and changes with it. The diagram canvas and legend stay white
 in both modes, like paper, so they always match the exported image and the level colors keep
-their meaning. All UI colors live in `fishy/theme.py`; widgets opt in with properties
+their meaning. All UI colors live in `causes/theme.py`; widgets opt in with properties
 (`theme.mark(label, muted=True)`) rather than hardcoding colors.
 
 ### Export
@@ -278,15 +282,15 @@ move on. Exports ignore the filter, and it isn't saved with the project.
   to use your saved level set or the built-in one. These are settings for this computer,
   not the project.
 - **Open ▾** lists the last 8 projects; missing ones are greyed out.
-- While a project is open, fishy keeps a hidden `name.fishy.lock` file beside it. Opening
-  the same project in a second window, a second copy of fishy, or from another computer on
+- While a project is open, Causes keeps a hidden `name.causes.lock` file beside it. Opening
+  the same project in a second window, a second copy of Causes, or from another computer on
   a shared drive warns you first, and you can still open it anyway. A lock left by a crash is
   cleared automatically on the same computer.
 
 ## Code layout
 
 ```
-fishy/
+causes/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
   bulk_add.py          # typed or pasted lists -> causes, tasks, events; no Qt
@@ -340,7 +344,7 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 593 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 602 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

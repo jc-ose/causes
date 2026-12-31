@@ -98,7 +98,7 @@ def test_rejected_edit_emits_error_and_pushes_nothing(doc, qtbot):
 
 
 def test_save_with_pending_creates_tasks_in_one_step(doc):
-    from fishy.markdown_render import task_ids
+    from causes.markdown_render import task_ids
 
     cause = doc.add_bone(doc.tree.roots()[0], "c")
     n = doc.undo_stack.count()
@@ -116,7 +116,7 @@ def test_save_with_pending_creates_tasks_in_one_step(doc):
 
 
 def test_edit_existing_entry_with_pending(doc):
-    from fishy.markdown_render import task_ids
+    from causes.markdown_render import task_ids
 
     cause = doc.add_bone(doc.tree.roots()[0], "c")
     eid = doc.add_log_entry(cause, "- [ ] a\n")

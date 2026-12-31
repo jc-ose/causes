@@ -13,23 +13,23 @@ import pytest
 from PySide6.QtCore import QDate, QDateTime, QSettings, Qt, QTime, QUrl
 from PySide6.QtWidgets import QDialog, QInputDialog, QMessageBox
 
-from fishy import event_time
-from fishy.app import MainWindow, create_sample_project
-from fishy.document import ProjectDocument
-from fishy.export import write_events_csv
-from fishy.export.data import EVENT_CSV_COLUMNS, project_dict
-from fishy.markdown_render import event_ids, render, summary_line
-from fishy.storage import db
-from fishy.views import events as events_view
-from fishy.views import evidence as evidence_view
-from fishy.views.choices_dialog import ChoicesDialog
-from fishy.views.events import EventEditor, event_label_fn
-from fishy.views.evidence import (
+from causes import event_time
+from causes.app import MainWindow, create_sample_project
+from causes.document import ProjectDocument
+from causes.export import write_events_csv
+from causes.export.data import EVENT_CSV_COLUMNS, project_dict
+from causes.markdown_render import event_ids, render, summary_line
+from causes.storage import db
+from causes.views import events as events_view
+from causes.views import evidence as evidence_view
+from causes.views.choices_dialog import ChoicesDialog
+from causes.views.events import EventEditor, event_label_fn
+from causes.views.evidence import (
     EntryEditor,
     bone_label_fn,
     make_markdown_view,
 )
-from fishy.views.tasks import TaskEditor, task_info_fn
+from causes.views.tasks import TaskEditor, task_info_fn
 
 DATA = Path(__file__).parent / "data"
 CATEGORIES = ["Incident", "Change", "Action", "Observation", "Other"]
@@ -53,7 +53,7 @@ def win(qtbot, tmp_path, settings):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    doc = ProjectDocument.create(tmp_path / "s.fishy", "S", "P", display_name="T")
+    doc = ProjectDocument.create(tmp_path / "s.causes", "S", "P", display_name="T")
     doc.now = lambda: "2026-12-01T00:00:00.000Z"
     w._set_doc(doc)
     return w
@@ -179,7 +179,7 @@ def test_event_references_render_current_title_and_time(doc):
     label = event_label_fn(doc)
     md = f"See [[event:{a}]] and [[event:99]], not `[[event:{a}]]`"
     out = render(md, event_label=label)
-    assert f'<a href="fishy-event:{a}">Pump &lt;3&gt; tripped ({event_time.event_time(T1)})' in out
+    assert f'<a href="causes-event:{a}">Pump &lt;3&gt; tripped ({event_time.event_time(T1)})' in out
     assert "<s>deleted event #99</s>" in out and f"<code>[[event:{a}]]</code>" in out
     doc.update_event(a, title="Renamed")
     assert summary_line(md, event_label=label).startswith("See Renamed (")
@@ -371,7 +371,7 @@ def test_adding_from_the_panel_selects_the_event(win, monkeypatch):
 def test_changing_projects_while_popped_out(win, tmp_path):
     win.doc.add_event("a", T1)
     win.events_panel.pop_btn.click()
-    win._set_doc(ProjectDocument.create(tmp_path / "2.fishy", "2"))
+    win._set_doc(ProjectDocument.create(tmp_path / "2.causes", "2"))
     assert win.events_window is None and win.events_panel.window() is win
     assert win.events_panel.model.rowCount() == 0
     win._set_doc(None)
@@ -387,7 +387,7 @@ def test_the_choice_of_view_is_remembered(win, settings, qtbot):
 
 
 def test_the_sample_project_has_events(tmp_path, qapp):
-    doc = create_sample_project(tmp_path / "s.fishy")
+    doc = create_sample_project(tmp_path / "s.causes")
     assert len(doc.events) == 5
     doc.close()
 
@@ -467,7 +467,7 @@ def test_a_time_the_clocks_skip_moves_forward():
     code = (
         "from PySide6.QtWidgets import QApplication; app = QApplication([])\n"
         "from PySide6.QtCore import QDate, QTime\n"
-        "from fishy import event_time as t\n"
+        "from causes import event_time as t\n"
         "s = t.wall_to_utc(QDate(2026, 3, 8), QTime(2, 30)); print(s, t.event_time(s))\n"
         "s = t.wall_to_utc(QDate(2026, 3, 8), QTime(1, 30)); print(s)")
     assert run_in_zone("America/New_York", code) == [
@@ -476,7 +476,7 @@ def test_a_time_the_clocks_skip_moves_forward():
 
 def test_old_zones_with_odd_offsets_keep_their_minute():
     code = ("from PySide6.QtCore import QDate, QTime\n"
-            "from fishy import event_time as t\n"
+            "from causes import event_time as t\n"
             "print(t.event_time(t.wall_to_utc(QDate(1905, 1, 20), QTime(21, 24))))")
     assert run_in_zone("Europe/Paris", code) == ["1905-01-20 21:24"]
 
@@ -527,7 +527,7 @@ def test_links_in_the_event_preview_do_nothing(doc_with_cause, qtbot):
     clicked = []
     ed.preview.taskClicked.connect(clicked.append)
     ed.preview.taskToggled.connect(clicked.append)
-    for scheme in ("fishy-task", "fishy-task-toggle"):
+    for scheme in ("causes-task", "causes-task-toggle"):
         ed.preview.anchorClicked.emit(QUrl(f"{scheme}:{t}"))
     assert clicked == [] and not doc.is_task_done(t)
 

@@ -8,15 +8,15 @@ import pytest
 from PySide6.QtCore import QModelIndex, Qt
 from PySide6.QtTest import QAbstractItemModelTester
 
-from fishy.document import ProjectDocument
-from fishy.domain import BoneTree
-from fishy.models.bone_tree_model import BoneIdRole, Col
-from fishy.storage import Repository
+from causes.document import ProjectDocument
+from causes.domain import BoneTree
+from causes.models.bone_tree_model import BoneIdRole, Col
+from causes.storage import Repository
 
 
 @pytest.fixture
 def doc(qapp, tmp_path):
-    d = ProjectDocument.create(tmp_path / "d.fishy", "Doc", "Problem", "6M",
+    d = ProjectDocument.create(tmp_path / "d.causes", "Doc", "Problem", "6M",
                                display_name="Tester")
     tester = QAbstractItemModelTester(  # noqa: F841  (lives as long as the test)
         d.model, QAbstractItemModelTester.FailureReportingMode.Warning)

@@ -13,15 +13,15 @@ from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QFileDialog, QMessageBox
 
-from fishy.app import MainWindow, create_sample_project
-from fishy.document import ProjectDocument
-from fishy.export.naming import dated_filename
-from fishy.models.bone_tree_model import Col
-from fishy.models.task_table_model import TaskCol, TaskTableModel
-from fishy.views.choices_dialog import ChoicesDialog
-from fishy.views.export_dialog import ExportDialog
-from fishy.views.settings_dialog import SettingsDialog, task_rollup_enabled
-from fishy.views.tasks import TaskEditor, TasksWindow
+from causes.app import MainWindow, create_sample_project
+from causes.document import ProjectDocument
+from causes.export.naming import dated_filename
+from causes.models.bone_tree_model import Col
+from causes.models.task_table_model import TaskCol, TaskTableModel
+from causes.views.choices_dialog import ChoicesDialog
+from causes.views.export_dialog import ExportDialog
+from causes.views.settings_dialog import SettingsDialog, task_rollup_enabled
+from causes.views.tasks import TaskEditor, TasksWindow
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def win(qtbot, tmp_path):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 
@@ -274,7 +274,7 @@ def test_rollup_setting_applies_and_persists(win, qtbot, tmp_path):
     dlg.task_rollup.setChecked(True)
     dlg.accept()
     assert task_rollup_enabled(win.settings)
-    win._set_doc(create_sample_project(tmp_path / "again.fishy"))
+    win._set_doc(create_sample_project(tmp_path / "again.causes"))
     assert win.doc.task_rollup
 
 
@@ -340,7 +340,7 @@ def test_task_bones_sort_by_section_number(doc, qtbot):
 def test_save_copy_never_targets_the_open_project(win, tmp_path, monkeypatch):
     suggested, warnings = [], []
     open_path = Path(win.doc.path)
-    first = open_path.parent / dated_filename(win.doc.project.name, ".fishy")
+    first = open_path.parent / dated_filename(win.doc.project.name, ".causes")
     first.write_bytes(b"already here")
 
     def choose_open_file(_parent, _title, path="", *_a, **_k):
@@ -351,7 +351,7 @@ def test_save_copy_never_targets_the_open_project(win, tmp_path, monkeypatch):
     monkeypatch.setattr(QMessageBox, "warning",
                         staticmethod(lambda *a, **k: warnings.append(a[2])))
     win.save_copy()
-    assert suggested[0].name == f"{first.stem} (2).fishy"  # not a file that exists
+    assert suggested[0].name == f"{first.stem} (2).causes"  # not a file that exists
     assert len(warnings) == 1
     assert win.doc.add_bone(win.doc.tree.roots()[0], "still writable") is not None
 
@@ -360,7 +360,7 @@ def test_save_copy_includes_text_being_typed(win, tmp_path, monkeypatch):
     bone = next(b for b in win.doc.tree.walk() if not win.doc.bone(b).is_category)
     win.select_bone(bone)
     win.details.description.setPlainText("still typing")
-    out = tmp_path / "copy.fishy"
+    out = tmp_path / "copy.causes"
     monkeypatch.setattr(QFileDialog, "getSaveFileName",
                         staticmethod(lambda *a, **k: (str(out), "")))
     win.save_copy()

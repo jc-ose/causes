@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 
-from fishy.markdown_render import TaskInfo, render
+from causes.markdown_render import TaskInfo, render
 
 
 def _section(qtbot, doc, settings, bone_id):
-    from fishy.views.tasks import BoneTasksSection
+    from causes.views.tasks import BoneTasksSection
 
     sec = BoneTasksSection(settings)
     qtbot.addWidget(sec)
@@ -19,7 +19,7 @@ def _section(qtbot, doc, settings, bone_id):
 
 
 def test_glyph_icon_is_large_and_colored(qapp):
-    from fishy import theme
+    from causes import theme
 
     icon = theme.glyph_icon("◐", "#1e88e5", 20)
     img = icon.pixmap(20, 20).toImage()
@@ -40,8 +40,8 @@ def test_section_rows_use_symbol_icons(qtbot, doc_with_cause, tmp_settings):
 
 
 def test_tasks_window_state_column_has_icon(qtbot, doc):
-    from fishy.models.task_table_model import TaskCol
-    from fishy.views.tasks import TasksWindow
+    from causes.models.task_table_model import TaskCol
+    from causes.views.tasks import TasksWindow
 
     doc.add_task("a")
     w = TasksWindow(doc)

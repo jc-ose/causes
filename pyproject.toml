@@ -1,5 +1,5 @@
 [project]
-name = "fishy"
+name = "causes"
 version = "1.0.0"
 description = "Root-cause analysis with an auto-generated, always-in-sync fishbone diagram"
 readme = "README.md"

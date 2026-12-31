@@ -7,11 +7,11 @@ from PySide6.QtCore import QMimeData, QSettings, Qt, QUrl
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QDialog, QMessageBox
 
-from fishy.app import MainWindow, create_sample_project
-from fishy.markdown_render import attachment_ids, render, summary_line
-from fishy.storage import Repository
-from fishy.views.evidence import EntryEditor, ImageViewer, png_bytes
-from fishy.views.markdown_view import MarkdownView
+from causes.app import MainWindow, create_sample_project
+from causes.markdown_render import attachment_ids, render, summary_line
+from causes.storage import Repository
+from causes.views.evidence import EntryEditor, ImageViewer, png_bytes
+from causes.views.markdown_view import MarkdownView
 
 
 def red_png(w=900, h=300) -> bytes:
@@ -50,7 +50,7 @@ def test_render_images_and_bone_refs():
     assert '<img src="https' not in out and "🖼 web" in out
     labels = {3: "1.2 Shift [handover]"}
     out = render("See [[bone:3]] and [[bone:4]].", labels.get)
-    assert '<a href="fishy-bone:3">1.2 Shift [handover]</a>' in out
+    assert '<a href="causes-bone:3">1.2 Shift [handover]</a>' in out
     assert "<s>deleted bone #4</s>" in out
 
 
@@ -67,7 +67,7 @@ def test_summary_and_attachment_ids():
 
 
 def test_unowned_attachments_are_adopted_or_discarded(tmp_path):
-    repo = Repository.create(tmp_path / "a.fishy", "A")
+    repo = Repository.create(tmp_path / "a.causes", "A")
     cause = repo.add_bone(repo.bones()[0].id, "c")
     a1 = repo.add_attachment(None, b"one", "image/png")
     a2 = repo.add_attachment(None, b"two", "image/png")
@@ -80,7 +80,7 @@ def test_unowned_attachments_are_adopted_or_discarded(tmp_path):
         repo.attachment_data(a2)
     stray = repo.add_attachment(None, b"crash mid-edit", "image/png")
     repo.close()
-    repo = Repository.open(tmp_path / "a.fishy")  # opening cleans up strays
+    repo = Repository.open(tmp_path / "a.causes")  # opening cleans up strays
     with pytest.raises(KeyError):
         repo.attachment_data(stray)
     repo.close()
@@ -95,7 +95,7 @@ def win(qtbot, tmp_path):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 
@@ -239,7 +239,7 @@ def test_bone_link_in_entry_selects_bone(win):
     win.select_bone(cause)
     card = win.details.evidence.card_for(win.doc.repo.log_entries(cause)[0].id)
     target = bone(win, "SOP rev C")
-    card.body.anchorClicked.emit(QUrl(f"fishy-bone:{target}"))
+    card.body.anchorClicked.emit(QUrl(f"causes-bone:{target}"))
     assert win.tree.current_bone() == target
 
 

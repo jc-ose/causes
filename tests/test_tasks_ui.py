@@ -5,8 +5,8 @@ from __future__ import annotations
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QDialog
 
-from fishy.views.evidence import EntryEditor, EvidenceLog, make_markdown_view
-from fishy.views.tasks import state_menu
+from causes.views.evidence import EntryEditor, EvidenceLog, make_markdown_view
+from causes.views.tasks import state_menu
 
 
 def _patch_exec(monkeypatch, text, convert=True, accept=True):
@@ -68,7 +68,7 @@ def test_view_toggle_link(qtbot, doc_with_cause):
     qtbot.addWidget(view)
     view.set_markdown(f"[[task:{t}]]")
     assert "x" in view.toPlainText()
-    view._link_clicked(QUrl(f"fishy-task-toggle:{t}"))
+    view._link_clicked(QUrl(f"causes-task-toggle:{t}"))
     assert doc.is_task_done(t)
     assert "check-square-fill" in view.toHtml()  # re-rendered on tasksChanged
 
@@ -79,7 +79,7 @@ def test_view_title_link_emits_task_clicked(qtbot, doc_with_cause):
     view = make_markdown_view(doc)
     qtbot.addWidget(view)
     with qtbot.waitSignal(view.taskClicked) as blocker:
-        view._link_clicked(QUrl(f"fishy-task:{t}"))
+        view._link_clicked(QUrl(f"causes-task:{t}"))
     assert blocker.args == [t]
 
 
@@ -94,7 +94,7 @@ def test_state_menu_lists_states(qtbot, doc_with_cause):
 
 
 def test_timeline_summary_shows_task_title(qtbot, doc_with_cause):
-    from fishy.views.activity import ActivityDialog
+    from causes.views.activity import ActivityDialog
 
     doc, cause = doc_with_cause
     t = doc.add_task("Pull records", [cause])
@@ -107,7 +107,7 @@ def test_timeline_summary_shows_task_title(qtbot, doc_with_cause):
 def test_task_states_tab_add_and_edit(qtbot, doc, monkeypatch):
     from PySide6.QtWidgets import QInputDialog
 
-    from fishy.views.choices_dialog import ChoicesDialog
+    from causes.views.choices_dialog import ChoicesDialog
 
     dlg = ChoicesDialog(doc)
     qtbot.addWidget(dlg)
@@ -125,7 +125,7 @@ def test_task_states_tab_add_and_edit(qtbot, doc, monkeypatch):
 
 
 def test_task_states_tab_reports_done_rule(qtbot, doc):
-    from fishy.views.choices_dialog import ChoicesDialog
+    from causes.views.choices_dialog import ChoicesDialog
 
     dlg = ChoicesDialog(doc)
     qtbot.addWidget(dlg)
@@ -142,7 +142,7 @@ def test_task_states_tab_reports_done_rule(qtbot, doc):
 def test_task_editor_edits_fields(qtbot, doc_with_cause):
     from PySide6.QtCore import QDate
 
-    from fishy.views.tasks import TaskEditor
+    from causes.views.tasks import TaskEditor
 
     doc, cause = doc_with_cause
     t = doc.add_task("x", [cause])
@@ -164,8 +164,8 @@ def test_task_editor_edits_fields(qtbot, doc_with_cause):
 
 
 def test_task_editor_state_notes_links_refs(qtbot, doc_with_cause, monkeypatch):
-    from fishy.views import tasks as tasks_view
-    from fishy.views.tasks import TaskEditor
+    from causes.views import tasks as tasks_view
+    from causes.views.tasks import TaskEditor
 
     doc, cause = doc_with_cause
     cat = doc.tree.roots()[0]
@@ -189,7 +189,7 @@ def test_task_editor_state_notes_links_refs(qtbot, doc_with_cause, monkeypatch):
 
 
 def test_task_editor_closes_when_task_deleted(qtbot, doc):
-    from fishy.views.tasks import _open_editors, open_task_editor
+    from causes.views.tasks import _open_editors, open_task_editor
 
     t = doc.add_task("x")
     ed = open_task_editor(doc, t, None)  # deletes itself on close
@@ -199,7 +199,7 @@ def test_task_editor_closes_when_task_deleted(qtbot, doc):
 
 
 def _section(qtbot, doc, settings, bone_id):
-    from fishy.views.tasks import BoneTasksSection
+    from causes.views.tasks import BoneTasksSection
 
     sec = BoneTasksSection(settings)
     qtbot.addWidget(sec)
@@ -267,7 +267,7 @@ def test_task_icons_fit_their_rows_under_a_group_heading(qtbot, doc, tmp_setting
 
 
 def test_section_click_symbol_toggles_and_add(qtbot, doc_with_cause, tmp_settings, monkeypatch):
-    from fishy.views import tasks as tasks_view
+    from causes.views import tasks as tasks_view
 
     doc, cause = doc_with_cause
     a = doc.add_task("a", [cause])
@@ -293,7 +293,7 @@ def test_section_unlink_and_cycle(qtbot, doc_with_cause, tmp_settings):
 
 
 def test_details_panel_has_tasks_section(qtbot, doc_with_cause, tmp_settings):
-    from fishy.views.details_panel import DetailsPanel
+    from causes.views.details_panel import DetailsPanel
 
     doc, cause = doc_with_cause
     t = doc.add_task("a", [cause])
@@ -311,8 +311,8 @@ def test_window_filters_sort_and_edit(qtbot, doc_with_cause):
 
     from PySide6.QtCore import Qt
 
-    from fishy.models.task_table_model import TaskCol
-    from fishy.views.tasks import TasksWindow
+    from causes.models.task_table_model import TaskCol
+    from causes.views.tasks import TasksWindow
 
     doc, cause = doc_with_cause
     doc.today = lambda: date(2026, 11, 19)
@@ -353,8 +353,8 @@ def test_window_filters_sort_and_edit(qtbot, doc_with_cause):
 def test_window_edits_state_due_critical_and_bones_column(qtbot, doc_with_cause):
     from PySide6.QtCore import QDate, Qt
 
-    from fishy.models.task_table_model import TaskCol
-    from fishy.views.tasks import TasksWindow
+    from causes.models.task_table_model import TaskCol
+    from causes.views.tasks import TasksWindow
 
     doc, cause = doc_with_cause
     t = doc.add_task("a", [cause])
@@ -377,7 +377,7 @@ def test_window_edits_state_due_critical_and_bones_column(qtbot, doc_with_cause)
 def test_window_export_uses_visible_rows(qtbot, doc, tmp_path, monkeypatch):
     from PySide6.QtWidgets import QFileDialog
 
-    from fishy.views.tasks import TasksWindow
+    from causes.views.tasks import TasksWindow
 
     a = doc.add_task("a")
     b = doc.add_task("b")
@@ -393,7 +393,7 @@ def test_window_export_uses_visible_rows(qtbot, doc, tmp_path, monkeypatch):
 
 
 def test_grid_tasks_column(qtbot, doc):
-    from fishy.models.bone_tree_model import Col
+    from causes.models.bone_tree_model import Col
 
     cat = doc.tree.roots()[0]
     c = doc.add_bone(cat, "c")
@@ -416,8 +416,8 @@ def Qt_Horizontal():
 
 
 def test_tasks_column_follows_log_column(qtbot, doc):
-    from fishy.models.bone_tree_model import Col
-    from fishy.views.bone_tree_view import BoneTreeView
+    from causes.models.bone_tree_model import Col
+    from causes.views.bone_tree_view import BoneTreeView
 
     view = BoneTreeView()
     qtbot.addWidget(view)
@@ -430,12 +430,12 @@ def test_main_window_tasks_window_and_csv(qtbot, tmp_path, monkeypatch):
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QFileDialog
 
-    from fishy.app import MainWindow, create_sample_project
+    from causes.app import MainWindow, create_sample_project
 
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     w = MainWindow(settings)
     qtbot.addWidget(w)
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     assert w.tasks_act.shortcut().toString() == "Ctrl+Shift+T"
     t = w.doc.add_task("From window test", [w.doc.tree.roots()[0]])
     w.tasks_act.trigger()

@@ -9,11 +9,11 @@ from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QInputDialog
 
-from fishy.app import MainWindow, create_sample_project
-from fishy.domain import StatusRole
-from fishy.layout import DEFAULT, LabelKind, approx_measure, layout_fishbone
-from fishy.samples import typical
-from fishy.views.choices_dialog import ChoicesDialog, saved_level_template
+from causes.app import MainWindow, create_sample_project
+from causes.domain import StatusRole
+from causes.layout import DEFAULT, LabelKind, approx_measure, layout_fishbone
+from causes.samples import typical
+from causes.views.choices_dialog import ChoicesDialog, saved_level_template
 
 from .test_layout import assert_clean
 
@@ -24,7 +24,7 @@ def win(qtbot, tmp_path):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 
@@ -135,9 +135,9 @@ def test_level_template_for_new_projects(dialog, win, tmp_path):
     dialog.save_template()
     levels = saved_level_template(win.settings)
     assert levels[0]["name"] == "Primary"
-    from fishy.document import ProjectDocument
+    from causes.document import ProjectDocument
 
-    doc2 = ProjectDocument.create(tmp_path / "n.fishy", "N", levels=levels)
+    doc2 = ProjectDocument.create(tmp_path / "n.causes", "N", levels=levels)
     assert doc2.ordered_levels()[0].name == "Primary"
     doc2.close()
 

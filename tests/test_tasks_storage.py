@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from fishy.storage import Repository, db
-from fishy.storage.repository import RuleError
+from causes.storage import Repository, db
+from causes.storage.repository import RuleError
 
 
 @pytest.fixture
 def repo(tmp_path):
-    r = Repository.create(tmp_path / "t.fishy", "Test", "Seal failures", "6M",
+    r = Repository.create(tmp_path / "t.causes", "Test", "Seal failures", "6M",
                           display_name="Tester")
     yield r
     r.close()
@@ -28,10 +28,10 @@ def test_new_project_has_default_task_states(repo):
 
 
 def test_v2_file_gains_tasks_with_backup(tmp_path):
-    shutil.copy(Path(__file__).parent / "data" / "v2.fishy", tmp_path / "o.fishy")
-    r = Repository.open(tmp_path / "o.fishy")
+    shutil.copy(Path(__file__).parent / "data" / "v2.fishy", tmp_path / "o.causes")
+    r = Repository.open(tmp_path / "o.causes")
     assert db.schema_version(r.conn) == db.latest_version() and len(r.task_states()) == 4
-    assert (tmp_path / "o.fishy.bak-v2").exists()
+    assert (tmp_path / "o.causes.bak-v2").exists()
     r.close()
 
 

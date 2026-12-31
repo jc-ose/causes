@@ -10,13 +10,13 @@ from PySide6.QtCore import QPoint, QSettings, Qt
 from PySide6.QtGui import QTextDocument
 from PySide6.QtWidgets import QDialog, QInputDialog, QLabel
 
-from fishy.app import MainWindow, create_sample_project
-from fishy.domain import Task
-from fishy.evidence_offer import level_offer, quote_plain, task_offer
-from fishy.markdown_render import render, summary_line, task_ids
-from fishy.models.task_table_model import TaskCol
-from fishy.task_markup import pending_tasks
-from fishy.views.evidence import EntryEditor
+from causes.app import MainWindow, create_sample_project
+from causes.domain import Task
+from causes.evidence_offer import level_offer, quote_plain, task_offer
+from causes.markdown_render import render, summary_line, task_ids
+from causes.models.task_table_model import TaskCol
+from causes.task_markup import pending_tasks
+from causes.views.evidence import EntryEditor
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def win(qtbot, tmp_path):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from fishy.markdown_render import TaskInfo, render, summary_line, task_ids
-from fishy.task_markup import convert_checkboxes, finalize_pending, pending_tasks
+from causes.markdown_render import TaskInfo, render, summary_line, task_ids
+from causes.task_markup import convert_checkboxes, finalize_pending, pending_tasks
 
 INFO = {14: TaskInfo("◐", "#1e88e5", "Pull records", False),
         15: TaskInfo("☑", "#43a047", "Call vendor", True)}
@@ -11,10 +11,10 @@ INFO = {14: TaskInfo("◐", "#1e88e5", "Pull records", False),
 
 def test_task_ref_renders_symbol_and_title_links():
     out = render("- [[task:14]]\n- [[task:15]]\n- [[task:99]]", task_label=INFO.get)
-    assert ('<a href="fishy-task-toggle:14" style="color: #1e88e5; text-decoration: none; '
+    assert ('<a href="causes-task-toggle:14" style="color: #1e88e5; text-decoration: none; '
             'font-size: x-large; font-weight: bold;">◐</a>' in out)
-    assert '<a href="fishy-task:14">Pull records</a>' in out
-    assert '<s><a href="fishy-task:15">Call vendor</a></s>' in out
+    assert '<a href="causes-task:14">Pull records</a>' in out
+    assert '<s><a href="causes-task:15">Call vendor</a></s>' in out
     assert "<s>deleted task #99</s>" in out
 
 
@@ -30,7 +30,7 @@ def test_task_ref_cannot_inject_html():
 
 def test_task_ref_inside_code_is_left_alone():
     out = render("`[[task:14]]`", task_label=INFO.get)
-    assert "fishy-task" not in out
+    assert "causes-task" not in out
 
 
 def test_summary_and_ids():

@@ -7,9 +7,9 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
-from fishy import theme
-from fishy.app import MainWindow, create_sample_project
-from fishy.markdown_render import DARK_COLORS, LIGHT_COLORS, render
+from causes import theme
+from causes.app import MainWindow, create_sample_project
+from causes.markdown_render import DARK_COLORS, LIGHT_COLORS, render
 
 
 def luminance(color: str) -> float:
@@ -87,7 +87,7 @@ def test_window_switches_theme_live(themed, qtbot, tmp_path):
     mgr, settings = themed
     win = MainWindow(settings)
     qtbot.addWidget(win)
-    win._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    win._set_doc(create_sample_project(tmp_path / "s.causes"))
     win.show()
     # Pick a cause with evidence so cards and a Markdown body are on screen.
     bid = next(b for b in win.doc.tree.walk() if win.doc.log_counts.get(b))
@@ -97,7 +97,7 @@ def test_window_switches_theme_live(themed, qtbot, tmp_path):
     win._theme_chosen()
     assert theme.current().dark
     assert settings.value(theme.SETTINGS_KEY) == "dark"
-    from fishy.views.markdown_view import MarkdownView
+    from causes.views.markdown_view import MarkdownView
 
     bodies = win.details.findChildren(MarkdownView)
     assert bodies

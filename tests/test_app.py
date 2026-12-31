@@ -7,9 +7,9 @@ import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QMessageBox
 
-from fishy.app import MainWindow, create_sample_project
-from fishy.models.bone_tree_model import Col
-from fishy.views.bone_tree_view import ChoiceDelegate
+from causes.app import MainWindow, create_sample_project
+from causes.models.bone_tree_model import Col
+from causes.views.bone_tree_view import ChoiceDelegate
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def win(qtbot, tmp_path):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     qtbot.waitExposed(w)
     return w
 

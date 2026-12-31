@@ -9,7 +9,7 @@ import shiboken6
 from PySide6.QtCore import QCoreApplication, QDate, QEvent, QSettings
 from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
 
-from fishy.task_markup import convert_checkboxes
+from causes.task_markup import convert_checkboxes
 
 
 # I1: a checkbox line with no text must not become a task (its save would fail).
@@ -20,7 +20,7 @@ def test_blank_checkbox_line_not_converted():
 
 # I1: if the save is rejected anyway, the editor comes back with the text.
 def test_failed_save_reopens_editor(qtbot, doc_with_cause, tmp_settings, monkeypatch):
-    from fishy.views.evidence import EntryEditor, EvidenceLog
+    from causes.views.evidence import EntryEditor, EvidenceLog
 
     doc, cause = doc_with_cause
     log = EvidenceLog(tmp_settings)
@@ -50,7 +50,7 @@ def test_failed_save_reopens_editor(qtbot, doc_with_cause, tmp_settings, monkeyp
 
 # Promoted minor: editors are deleted after use (else every preview re-renders forever).
 def test_entry_editor_deleted_after_use(qtbot, doc_with_cause, tmp_settings, monkeypatch):
-    from fishy.views.evidence import EntryEditor, EvidenceLog
+    from causes.views.evidence import EntryEditor, EvidenceLog
 
     doc, cause = doc_with_cause
     log = EvidenceLog(tmp_settings)
@@ -66,19 +66,19 @@ def test_entry_editor_deleted_after_use(qtbot, doc_with_cause, tmp_settings, mon
 
 
 def _window(qtbot, tmp_path):
-    from fishy.app import MainWindow, create_sample_project
+    from causes.app import MainWindow, create_sample_project
 
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     w = MainWindow(settings)
     qtbot.addWidget(w)
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 
 # I2: task editors close (saving pending text) when the project closes.
 def test_task_editors_close_with_project(qtbot, tmp_path):
-    from fishy.document import ProjectDocument
-    from fishy.views.tasks import _open_editors, open_task_editor
+    from causes.document import ProjectDocument
+    from causes.views.tasks import _open_editors, open_task_editor
 
     w = _window(qtbot, tmp_path)
     t = w.doc.add_task("t")
@@ -86,7 +86,7 @@ def test_task_editors_close_with_project(qtbot, tmp_path):
     ed.notes.setPlainText("typed but not committed")
     w._set_doc(None)
     assert not [k for k in _open_editors if k[1] == t]
-    doc = ProjectDocument.open(tmp_path / "s.fishy")
+    doc = ProjectDocument.open(tmp_path / "s.causes")
     assert doc.tasks[t].notes == "typed but not committed"
     doc.close()
 
@@ -98,7 +98,7 @@ def test_editor_from_tasks_window_selects_bone(qtbot, tmp_path):
     t = w.doc.add_task("t", [bone])
     w.show_tasks()
     w.tasks_window.open_task(t)
-    from fishy.views.tasks import _open_editors
+    from causes.views.tasks import _open_editors
 
     ed = _open_editors[(w.doc, t)]
     ed.boneClicked.emit(bone)
@@ -108,7 +108,7 @@ def test_editor_from_tasks_window_selects_bone(qtbot, tmp_path):
 
 # I4: unticking "No date" starts from today, not 2000-01-01.
 def test_unticking_no_date_uses_today(qtbot, doc):
-    from fishy.views.tasks import TaskEditor
+    from causes.views.tasks import TaskEditor
 
     t = doc.add_task("t")
     ed = TaskEditor(doc, t)
@@ -119,7 +119,7 @@ def test_unticking_no_date_uses_today(qtbot, doc):
 
 # I5: the Tasks window keeps its current row across changes (Ctrl+Shift+Enter repeats).
 def test_tasks_window_keeps_current_row(qtbot, doc):
-    from fishy.views.tasks import TasksWindow
+    from causes.views.tasks import TasksWindow
 
     t = doc.add_task("t")
     w = TasksWindow(doc)
@@ -133,8 +133,8 @@ def test_tasks_window_keeps_current_row(qtbot, doc):
 
 # I6: a failed CSV write (file open in Excel) shows a message instead of crashing.
 def test_csv_export_error_is_reported(qtbot, doc, tmp_path, monkeypatch):
-    from fishy.export import data
-    from fishy.views.tasks import TasksWindow
+    from causes.export import data
+    from causes.views.tasks import TasksWindow
 
     doc.add_task("t")
     w = TasksWindow(doc)
@@ -154,7 +154,7 @@ def test_csv_export_error_is_reported(qtbot, doc, tmp_path, monkeypatch):
 
 
 def test_csv_export_adds_suffix(qtbot, doc, tmp_path, monkeypatch):
-    from fishy.views.tasks import TasksWindow
+    from causes.views.tasks import TasksWindow
 
     doc.add_task("t")
     w = TasksWindow(doc)
@@ -167,8 +167,8 @@ def test_csv_export_adds_suffix(qtbot, doc, tmp_path, monkeypatch):
 
 # I7: the Due editor shows "No date" for a task without one.
 def test_due_delegate_shows_no_date(qtbot, doc):
-    from fishy.models.task_table_model import TaskCol
-    from fishy.views.tasks import NO_DATE, TasksWindow, _DueDelegate
+    from causes.models.task_table_model import TaskCol
+    from causes.views.tasks import NO_DATE, TasksWindow, _DueDelegate
 
     doc.add_task("t")
     w = TasksWindow(doc)
@@ -182,7 +182,7 @@ def test_due_delegate_shows_no_date(qtbot, doc):
 
 # Promoted minor: cells that Excel would read as formulas are neutralised.
 def test_csv_neutralises_formula_cells(tmp_path, doc):
-    from fishy.export.data import write_tasks_csv
+    from causes.export.data import write_tasks_csv
 
     t = doc.add_task("-40 °C soak test", notes="=SUM(A1)", assignee="@ops")
     p = tmp_path / "t.csv"

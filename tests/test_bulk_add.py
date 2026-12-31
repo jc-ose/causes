@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from fishy.bulk_add import read_causes, read_events, read_tasks
+from causes.bulk_add import read_causes, read_events, read_tasks
 
 
 @pytest.fixture(autouse=True)
@@ -57,7 +57,7 @@ def test_blank_lines_and_drawn_lines_are_skipped():
 
 
 def test_own_outline_reads_back(doc_with_cause):
-    from fishy.export import outline_text
+    from causes.export import outline_text
 
     doc, cause = doc_with_cause
     doc.add_bone(cause, "sub — with a dash")
@@ -165,7 +165,7 @@ def test_model_rows_stay_in_step(doc_with_cause):
     """A view keeps other rows' positions through the add, the undo and the redo."""
     from PySide6.QtCore import QPersistentModelIndex
 
-    from fishy.models.bone_tree_model import BoneIdRole
+    from causes.models.bone_tree_model import BoneIdRole
 
     doc, cause = doc_with_cause
     sibling = doc.add_bone(doc.bone(cause).parent_id, "after")
@@ -210,7 +210,7 @@ def test_nothing_is_added_if_one_fails(doc):
 
 
 def _dialog(qtbot, doc, kind="causes", bone=None):
-    from fishy.views.bulk_add import BulkAddDialog
+    from causes.views.bulk_add import BulkAddDialog
 
     dlg = BulkAddDialog(doc, kind, bone)
     qtbot.addWidget(dlg)
@@ -277,7 +277,7 @@ def test_events_preview_and_errors(qtbot, doc):
     page.order.activated.emit(1)
     assert _rows(page.preview)[0][1] == "3 Apr 2026  14:30"
     dlg.accept()
-    from fishy.event_time import event_time
+    from causes.event_time import event_time
     assert [event_time(e.happened_at) for e in doc.events.values()] == [
         "2026-04-03 14:30", "2026-12-03 00:00", "2026-12-05 08:00"]
 
@@ -330,9 +330,9 @@ def test_cancel_asks_only_when_something_was_typed(qtbot, doc, monkeypatch):
 
 @pytest.fixture
 def win(qtbot, tmp_path, tmp_settings):
-    from fishy.app import MainWindow, create_sample_project
+    from causes.app import MainWindow, create_sample_project
 
-    path = tmp_path / "s.fishy"
+    path = tmp_path / "s.causes"
     create_sample_project(path).close()
     w = MainWindow(settings=tmp_settings)
     qtbot.addWidget(w)
@@ -343,7 +343,7 @@ def win(qtbot, tmp_path, tmp_settings):
 
 
 def _answer(monkeypatch, text, seen):
-    from fishy.views.bulk_add import BulkAddDialog
+    from causes.views.bulk_add import BulkAddDialog
 
     def run(dlg):
         seen.append((dlg.KINDS[dlg.tabs.currentIndex()], dlg.causes.parent_box.currentData(),
@@ -390,7 +390,7 @@ def test_from_events_mode_and_the_tasks_window(win, monkeypatch):
 
 
 def test_the_filter_is_mentioned_when_it_hides_some(win, monkeypatch):
-    from fishy.filtering import BoneFilter
+    from causes.filtering import BoneFilter
 
     _answer(monkeypatch, "A\nB", [])
     win.bone_filter = BoneFilter(text="zzzz")

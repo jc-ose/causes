@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from fishy.layout import (
+from causes.layout import (
     COMPACT,
     DEFAULT,
     Diagram,
@@ -18,7 +18,7 @@ from fishy.layout import (
     assign_numbers,
     layout_fishbone,
 )
-from fishy.samples import SAMPLES, stress, typical
+from causes.samples import SAMPLES, stress, typical
 
 STYLES = [DEFAULT, COMPACT]
 EPS = 0.5

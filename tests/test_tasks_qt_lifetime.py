@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit
 
 def test_hint_reset_timer_dies_with_editor(qtbot, doc_with_cause, monkeypatch):
     """The "No checkbox lines here" reset must not fire into a deleted editor."""
-    from fishy.views.evidence import EntryEditor
+    from causes.views.evidence import EntryEditor
 
     doc, cause = doc_with_cause
     monkeypatch.setattr(EntryEditor, "HINT_RESET_MS", 30)
@@ -40,8 +40,8 @@ def _edit_cell(qtbot, w, row, col):
 
 def test_inline_edit_commit_keeps_editor_valid(qtbot, qtlog, doc):
     """Committing a cell edit must not reset the model under the open editor."""
-    from fishy.models.task_table_model import TaskCol
-    from fishy.views.tasks import TasksWindow
+    from causes.models.task_table_model import TaskCol
+    from causes.views.tasks import TasksWindow
 
     t = doc.add_task("old")
     other = doc.add_task("other")
@@ -59,8 +59,8 @@ def test_inline_edit_commit_keeps_editor_valid(qtbot, qtlog, doc):
 
 
 def test_assignee_enter_commit_keeps_editor_valid(qtbot, qtlog, doc):
-    from fishy.models.task_table_model import TaskCol
-    from fishy.views.tasks import TasksWindow
+    from causes.models.task_table_model import TaskCol
+    from causes.views.tasks import TasksWindow
 
     t = doc.add_task("t", assignee="A. Lee")
     doc.add_task("u")
@@ -78,7 +78,7 @@ def test_assignee_enter_commit_keeps_editor_valid(qtbot, qtlog, doc):
 
 def test_edit_keeps_rows_without_reset(qtbot, doc):
     """A field edit updates cells in place; only adding/removing tasks resets."""
-    from fishy.views.tasks import TasksWindow
+    from causes.views.tasks import TasksWindow
 
     t = doc.add_task("t")
     w = TasksWindow(doc)

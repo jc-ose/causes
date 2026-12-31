@@ -11,14 +11,14 @@ from pathlib import Path
 
 import pytest
 
-from fishy.domain import BoneTree, StatusRole
-from fishy.storage import NewerSchemaError, NotAProjectError, Repository, db
-from fishy.storage.repository import RuleError
+from causes.domain import BoneTree, StatusRole
+from causes.storage import NewerSchemaError, NotAProjectError, Repository, db
+from causes.storage.repository import RuleError
 
 
 @pytest.fixture
 def repo(tmp_path):
-    r = Repository.create(tmp_path / "t.fishy", "Test", "Seal failures", "6M",
+    r = Repository.create(tmp_path / "t.causes", "Test", "Seal failures", "6M",
                           display_name="Tester")
     yield r
     r.close()
@@ -55,7 +55,7 @@ def test_create_seeds_defaults(repo):
 
 def test_templates(tmp_path):
     for name, count in (("4S", 4), ("8P", 8), ("Blank", 0)):
-        r = Repository.create(tmp_path / f"{name}.fishy", name, template=name)
+        r = Repository.create(tmp_path / f"{name}.causes", name, template=name)
         assert len(r.bones()) == count
         r.close()
 
@@ -63,11 +63,11 @@ def test_templates(tmp_path):
 def test_edits_are_on_disk_immediately_and_single_file(repo, tmp_path):
     cat = repo.bones()[0].id
     repo.add_bone(cat, "Written through")
-    other = sqlite3.connect(tmp_path / "t.fishy")  # a second, independent reader
+    other = sqlite3.connect(tmp_path / "t.causes")  # a second, independent reader
     assert other.execute("SELECT count(*) FROM bone WHERE title = 'Written through'"
                          ).fetchone()[0] == 1
     other.close()
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["t.fishy"]  # no -wal/-journal
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["t.causes"]  # no -wal/-journal
 
 
 def test_stamps_and_history(repo):
@@ -238,7 +238,7 @@ def test_random_operations_keep_invariants(repo):
 def test_reopen(repo, tmp_path):
     repo.add_bone(repo.bones()[0].id, "persisted")
     repo.close()
-    r2 = Repository.open(tmp_path / "t.fishy", display_name="Tester")
+    r2 = Repository.open(tmp_path / "t.causes", display_name="Tester")
     assert any(b.title == "persisted" for b in r2.bones())
     assert r2.user_id == repo.user_id  # same person matched, not duplicated
     r2.close()
@@ -257,7 +257,7 @@ def test_rejects_newer_schema(repo, tmp_path):
     repo.conn.execute("PRAGMA user_version = 99")
     repo.close()
     with pytest.raises(NewerSchemaError):
-        Repository.open(tmp_path / "t.fishy")
+        Repository.open(tmp_path / "t.causes")
 
 
 def test_migration_makes_backup(repo, tmp_path, monkeypatch):
@@ -266,9 +266,9 @@ def test_migration_makes_backup(repo, tmp_path, monkeypatch):
     latest = current[-1][0]
     future = [*current, (latest + 1, "ALTER TABLE bone ADD COLUMN owner TEXT;")]
     monkeypatch.setattr(db, "_migrations", lambda: future)
-    r = Repository.open(tmp_path / "t.fishy")
+    r = Repository.open(tmp_path / "t.causes")
     assert db.schema_version(r.conn) == latest + 1
-    backup = tmp_path / f"t.fishy.bak-v{latest}"
+    backup = tmp_path / f"t.causes.bak-v{latest}"
     assert backup.exists()
     assert sqlite3.connect(backup).execute("PRAGMA user_version").fetchone()[0] == latest
     r.close()
@@ -276,20 +276,20 @@ def test_migration_makes_backup(repo, tmp_path, monkeypatch):
 
 def test_v1_files_gain_display_settings(tmp_path):
     """Projects made with milestones 2–3 (schema v1) open in the current version."""
-    shutil.copy(Path(__file__).parent / "data" / "v1.fishy", tmp_path / "old.fishy")
-    r = Repository.open(tmp_path / "old.fishy")
+    shutil.copy(Path(__file__).parent / "data" / "v1.fishy", tmp_path / "old.causes")
+    r = Repository.open(tmp_path / "old.causes")
     assert db.schema_version(r.conn) == db.latest_version()
     p = r.project()
     assert p.show_legend and p.show_status and p.legend_position == "bottom-left"
     assert any(b.title == "Old cause" for b in r.bones())
-    assert (tmp_path / "old.fishy.bak-v1").exists()
+    assert (tmp_path / "old.causes.bak-v1").exists()
     r.close()
 
 
 def test_level_template_round_trip(repo, tmp_path):
     repo.update_level(repo.levels()[0].id, name="Primary Cause", color="#000000")
     template = repo.level_template()
-    r2 = Repository.create(tmp_path / "new.fishy", "New", levels=template)
+    r2 = Repository.create(tmp_path / "new.causes", "New", levels=template)
     assert r2.levels()[0].name == "Primary Cause" and r2.levels()[0].color == "#000000"
     assert [lv.is_default for lv in r2.levels()] == [lv.is_default for lv in repo.levels()]
     r2.close()
@@ -304,20 +304,20 @@ def test_display_settings_validated(repo):
 
 def test_save_copy(repo, tmp_path):
     repo.add_bone(repo.bones()[0].id, "copied")
-    repo.save_copy(tmp_path / "copy.fishy")
-    r2 = Repository.open(tmp_path / "copy.fishy")
+    repo.save_copy(tmp_path / "copy.causes")
+    r2 = Repository.open(tmp_path / "copy.causes")
     assert any(b.title == "copied" for b in r2.bones())
     r2.close()
 
 
 def test_killed_mid_transaction_leaves_file_consistent(repo, tmp_path):
     """NFR-3: the process dies inside a write; the file must be intact and unchanged."""
-    path = tmp_path / "t.fishy"
+    path = tmp_path / "t.causes"
     before = structure(repo)
     repo.close()
     script = f"""
 import os
-from fishy.storage import Repository
+from causes.storage import Repository
 r = Repository.open(r"{path}")
 cat = r.bones()[0].id
 r.conn.execute("BEGIN IMMEDIATE")

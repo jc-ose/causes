@@ -1,12 +1,12 @@
-"""fishy entry point.
+"""Causes entry point.
 
-    uv run main.py [project.fishy]   # the app (milestone 2 harness for now)
-    uv run python -m fishy.demo      # the milestone 1 layout demo
+    uv run main.py [project.causes]   # the app (milestone 2 harness for now)
+    uv run python -m causes.demo      # the milestone 1 layout demo
 """
 
 import sys
 
-from fishy.app import main
+from causes.app import main
 
 if __name__ == "__main__":
     sys.exit(main())

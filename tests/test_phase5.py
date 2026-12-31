@@ -12,11 +12,11 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, QSettings, Qt
 from PySide6.QtGui import QKeySequence, QShortcut, QTextDocument, QWheelEvent
 from PySide6.QtWidgets import QMessageBox
 
-from fishy import event_time, theme
-from fishy.app import MainWindow
-from fishy.document import ProjectDocument
-from fishy.export.data import project_dict
-from fishy.layout.event_timeline import (
+from causes import event_time, theme
+from causes.app import MainWindow
+from causes.document import ProjectDocument
+from causes.export.data import project_dict
+from causes.layout.event_timeline import (
     BREAK_WIDTH,
     LABEL_HEIGHT,
     EventBox,
@@ -26,9 +26,9 @@ from fishy.layout.event_timeline import (
     scale_limits,
     ticks,
 )
-from fishy.storage import db
-from fishy.views import events as events_view
-from fishy.views.event_timeline import ruler_texts
+from causes.storage import db
+from causes.views import events as events_view
+from causes.views.event_timeline import ruler_texts
 from tests.test_phase4 import run_in_zone
 
 DATA = Path(__file__).parent / "data"
@@ -54,7 +54,7 @@ def win(qtbot, tmp_path, settings):
     qtbot.addWidget(w)
     w.resize(1300, 850)
     w.show()
-    doc = ProjectDocument.create(tmp_path / "s.fishy", "S", "P", display_name="T")
+    doc = ProjectDocument.create(tmp_path / "s.causes", "S", "P", display_name="T")
     doc.now = lambda: NOW
     w._set_doc(doc)
     w.show_mode("events")
@@ -443,8 +443,8 @@ def test_small_wheel_steps_add_up_to_one_notch(win):
 
 def test_ticks_follow_the_clock_through_changes():
     code = (
-        "from fishy import event_time as t\n"
-        "from fishy.layout.event_timeline import EventBox, layout_events, ticks\n"
+        "from causes import event_time as t\n"
+        "from causes.layout.event_timeline import EventBox, layout_events, ticks\n"
         "for day, h0 in (('2026-03-08', 6), ('2026-11-01', 4)):\n"
         "    a = t.seconds(f'{day}T{h0:02}:00:00Z')\n"
         "    b = [EventBox(1, a, 100), EventBox(2, a + 4 * 3600, 100)]\n"
@@ -482,7 +482,7 @@ def test_unusual_gaps_stay_with_their_project(win, tmp_path):
     box = win.events_panel.gap_box
     win.doc.set_project_fields(event_gap_hours=48)
     assert box.currentText() == "48 hours"
-    win._set_doc(ProjectDocument.create(tmp_path / "2.fishy", "2"))
+    win._set_doc(ProjectDocument.create(tmp_path / "2.causes", "2"))
     assert box.findText("48 hours") < 0 and box.currentText() == "1 week"
 
 

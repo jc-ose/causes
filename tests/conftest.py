@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 from PySide6.QtCore import QSettings
 
-from fishy.document import ProjectDocument
+from causes.document import ProjectDocument
 
 
 @pytest.fixture
 def doc(tmp_path, qapp):
-    d = ProjectDocument.create(tmp_path / "d.fishy", "D", "P", display_name="T")
+    d = ProjectDocument.create(tmp_path / "d.causes", "D", "P", display_name="T")
     yield d
     d.close()
 

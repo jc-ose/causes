@@ -14,17 +14,17 @@ from PySide6.QtCore import QPoint, QSettings, QSize, Qt
 from PySide6.QtGui import QIcon, QImage
 from PySide6.QtWidgets import QDialog, QInputDialog
 
-from fishy import task_icons, theme
-from fishy.app import MainWindow, create_sample_project
-from fishy.document import ProjectDocument
-from fishy.domain import TaskState
-from fishy.export.data import project_dict
-from fishy.markdown_render import TaskInfo, render
-from fishy.models.task_table_model import TaskCol, TaskTableModel
-from fishy.storage import db
-from fishy.views.choices_dialog import ChoicesDialog
-from fishy.views.evidence import make_markdown_view
-from fishy.views.tasks import pick_task, state_menu
+from causes import task_icons, theme
+from causes.app import MainWindow, create_sample_project
+from causes.document import ProjectDocument
+from causes.domain import TaskState
+from causes.export.data import project_dict
+from causes.markdown_render import TaskInfo, render
+from causes.models.task_table_model import TaskCol, TaskTableModel
+from causes.storage import db
+from causes.views.choices_dialog import ChoicesDialog
+from causes.views.evidence import make_markdown_view
+from causes.views.tasks import pick_task, state_menu
 
 
 @pytest.fixture
@@ -33,7 +33,7 @@ def win(qtbot, tmp_path):
     w = MainWindow(settings)
     qtbot.addWidget(w)
     w.show()
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 
@@ -131,7 +131,7 @@ def test_unknown_icons_fall_back_to_the_symbol(qapp):
 
 def test_rendered_evidence_uses_icons_or_symbols():
     icon = TaskInfo("☑", "#43a047", "t", True, "check-square-fill")
-    assert 'src="fishy-task-icon:check-square-fill/43a047"' in render(
+    assert 'src="causes-task-icon:check-square-fill/43a047"' in render(
         "[[task:1]]", task_label=lambda _: icon)
     for other in (None, "from-the-future"):
         out = render("[[task:1]]", task_label=lambda _, o=other: replace(icon, icon=o))
@@ -151,7 +151,7 @@ def test_clicking_the_icon_in_evidence_toggles_the_task(win, qtbot):
     view.set_markdown(f"[[task:{task}]]")
     todo = view.grab().toImage()
     spot = next(QPoint(x, y) for y in range(4, 40, 2) for x in range(4, 40, 2)
-                if view.anchorAt(QPoint(x, y)).startswith("fishy-task-toggle"))
+                if view.anchorAt(QPoint(x, y)).startswith("causes-task-toggle"))
     assert doc.task_states[doc.tasks[task].state_id].color in colors_in(todo)
     qtbot.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=spot)
     assert doc.is_task_done(task)
@@ -260,8 +260,8 @@ def test_copied_evidence_has_the_symbol_not_the_icon(doc, qtbot):
     view.selectAll()
     mime = view.createMimeDataFromSelection()
     assert mime.text().strip() == "before ☐ Pull records after"
-    assert "fishy-task-icon" not in mime.html() and "☐" in mime.html()
-    assert "fishy-task-icon" in view.toHtml()  # the view itself is untouched
+    assert "causes-task-icon" not in mime.html() and "☐" in mime.html()
+    assert "causes-task-icon" in view.toHtml()  # the view itself is untouched
 
 
 def test_an_edit_saved_during_an_undo_is_still_an_edit(doc):

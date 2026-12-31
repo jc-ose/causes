@@ -6,7 +6,9 @@ dist/
 wheels/
 *.egg-info
 user-testing/
+Claude outputs/
 
 # Virtual environments
 .venv
 *.fishy
+*.causes

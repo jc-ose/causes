@@ -9,8 +9,8 @@ import pytest
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QGuiApplication, QImage
 
-from fishy.app import MainWindow, create_sample_project
-from fishy.export import (
+from causes.app import MainWindow, create_sample_project
+from causes.export import (
     DiagramExportOptions,
     build_scene,
     default_options,
@@ -24,15 +24,15 @@ from fishy.export import (
     render_image,
     write_json,
 )
-from fishy.export.diagram import MAX_PNG_SIDE, TitleBlockItem
-from fishy.export.naming import safe_filename
-from fishy.views.diagram_view import LabelItem, qt_measure
-from fishy.views.export_dialog import ExportDialog
+from causes.export.diagram import MAX_PNG_SIDE, TitleBlockItem
+from causes.export.naming import safe_filename
+from causes.views.diagram_view import LabelItem, qt_measure
+from causes.views.export_dialog import ExportDialog
 
 
 @pytest.fixture
 def doc(qapp, tmp_path):
-    d = create_sample_project(tmp_path / "s.fishy")
+    d = create_sample_project(tmp_path / "s.causes")
     yield d
     d.close()
 
@@ -176,7 +176,7 @@ def test_project_json_round_trips_structure(doc, tmp_path):
     path = tmp_path / "p.json"
     write_json(doc, path)
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["format"] == "fishy-project" and data["format_version"] == 1
+    assert data["format"] == "causes-project" and data["format_version"] == 1
     assert data["project"]["name"] == doc.project.name
     assert [lv["name"] for lv in data["levels"]] == [lv.name for lv in doc.ordered_levels()]
 
@@ -218,7 +218,7 @@ def win(qtbot, tmp_path):
     settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
     w = MainWindow(settings)
     qtbot.addWidget(w)
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 

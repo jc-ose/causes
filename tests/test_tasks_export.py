@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 
-from fishy.export.data import CSV_COLUMNS, write_tasks_csv
+from causes.export.data import CSV_COLUMNS, write_tasks_csv
 
 
 def test_csv_columns_and_bom(tmp_path, doc_with_cause):
@@ -42,7 +42,7 @@ def test_csv_respects_given_order(tmp_path, doc):
 
 
 def test_json_includes_tasks(doc):
-    from fishy.export.data import project_dict
+    from causes.export.data import project_dict
 
     c = doc.add_bone(doc.tree.roots()[0], "c")
     t = doc.add_task("x", [c], critical=True)

@@ -1,6 +1,6 @@
-# App: fishy (name may change)
+# App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 (v0.20)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add (v0.22)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -16,7 +16,8 @@
 > v0.18 records phase 5 (FR-10.4, FR-10.8 – FR-10.11, §10.1 schema v6, Q25);
 > v0.19 records phase 6 (UI-2, FR-10.4, FR-10.12, §10.1, Q1, Q23);
 > v0.20 records phase 7 (FR-5.6, FR-9.1, §10.1, Q24, Q25);
-> v0.21 records bulk add (§4.11, §1.2, Q12, Q26).
+> v0.21 records bulk add (§4.11, §1.2, Q12, Q26);
+> v0.22 records the name Causes, before that fishy (FR-7.1, §10.1, Q27).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -24,7 +25,7 @@
 
 ## 1. Scope
 
-fishy is a desktop app for running a root-cause investigation. It gives you a modern
+Causes is a desktop app for running a root-cause investigation. It gives you a modern
 interface for documenting causes and evidence, and it keeps a Fishbone (Ishikawa)
 diagram generated and up to date automatically.
 
@@ -60,7 +61,7 @@ The app provides two primary interfaces that always stay in sync:
 
 | Term | Meaning |
 |---|---|
-| **Project** | One investigation; one `.fishy` file on disk. |
+| **Project** | One investigation; one `.causes` file on disk. |
 | **Problem statement** | The effect, shown in the fish "head". |
 | **Category** | A top-level bone attached directly to the spine (e.g., the 6Ms). Categories are a distinct kind of bone with their own behavior and styling (§4.1a). |
 | **Bone** | A node in the hierarchy. Used generically for categories and causes; *cause* means a non-category bone. |
@@ -159,13 +160,13 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-6.6** Users are stored in a small `user` table inside the project file, so stamps stay readable when the file is opened on another machine or by another person.
 
 ### 4.7 Persistence
-- **FR-7.1** The project file **is** a SQLite database (proposed extension `.fishy`). Every change is written to it immediately in a transaction, so there is no save button and no unsaved state.
+- **FR-7.1** The project file **is** a SQLite database (extension `.causes`; older `.fishy` files, in the same format, still open). Every change is written to it immediately in a transaction, so there is no save button and no unsaved state.
 - **FR-7.2** "Save As…" or "Duplicate" uses the SQLite online backup API to produce a consistent copy.
 - **FR-7.3** Images are stored as BLOBs inside the file, so a project is one portable file that can be emailed.
 - **FR-7.4** The schema has a version number and forward migrations. Opening an older file migrates it after making a backup copy.
 - **FR-7.5** Undo/redo (Ctrl+Z / Ctrl+Y) for all edits within a session. Each undo step is also written through to the database immediately.
 - **FR-7.6** Recent-files list. Reopen the last project on launch. *(Done: Open ▾ lists the last 8.)*
-- **FR-7.7** File locking: warn if the same project is already open in another instance. *(Done: a hidden `name.fishy.lock` beside the project; warns, with "Open anyway".)*
+- **FR-7.7** File locking: warn if the same project is already open in another instance. *(Done: a hidden `name.causes.lock` beside the project; warns, with "Open anyway".)*
 
 ### 4.8 Export
 - **FR-8.1** Export the diagram to **PNG** (configurable DPI/scale), **SVG** (vector) and **PDF** (vector, page size and orientation selectable, fit-to-page).
@@ -185,8 +186,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   timestamp and user stamps. It links to **zero or more** bones, categories included. In the task
   window every field saves as you leave it, and Enter closes the window.
 - **FR-9.2** Task states are configurable in the Levels & statuses dialog (tab *Task states*):
-  name, color, icon, role, default, order. The icon is one of 13 that ship with fishy
-  (`fishy/resources/`), drawn in the state's color, or *Text symbol* for a glyph of your own.
+  name, color, icon, role, default, order. The icon is one of 13 that ship with Causes
+  (`causes/resources/`), drawn in the state's color, or *Text symbol* for a glyph of your own.
   Defaults: To do (empty box), In progress (half circle), Blocked (exclamation mark, solid),
   Done (checked box). At least one state must have the *done* role.
 - **FR-9.3** A task is *open* unless its state's role is done; *overdue* when open and its due
@@ -323,7 +324,7 @@ algorithm** and **polish of the markdown/evidence experience**.
 | Diagram rendering and interactivity | Low–Med | `QGraphicsScene`/`QGraphicsView`: hit-testing, zoom/pan, selection and HiDPI come free. |
 | Export PNG/SVG/PDF | Low | Render the scene to `QImage`, `QSvgGenerator` and `QPdfWriter`. Vector output is native. |
 | Markdown + syntax highlighting | Med | `markdown-it-py` (GFM) → HTML; `Pygments` with inline styles for code. Display in `QTextBrowser` (lightweight, limited CSS) or `QWebEngineView` (full fidelity, adds ~150 MB+). Start with `QTextBrowser`. |
-| Image paste/preview | Low–Med | Clipboard → BLOB in DB → served to the renderer via a custom resource handler (`fishy-img://<id>`). |
+| Image paste/preview | Low–Med | Clipboard → BLOB in DB → served to the renderer via a custom resource handler (`causes-img://<id>`). |
 | Modern look | Low–Med | Simple theming is enough (Material is only inspiration): the Fusion style plus a hand-written QSS theme and a light/dark palette. |
 | Packaging | Med | `pyside6-deploy` (Nuitka-based, official) or PyInstaller. Expect some tuning; WebEngine makes bundles much larger. |
 
@@ -370,7 +371,7 @@ Python preference.**
 ## 9. Proposed Architecture
 
 ```
-fishy/
+causes/
   app.py                 # entry point, QApplication, theme
   domain/                # pure-Python dataclasses: Project, Bone, Level, LogEntry, Attachment
   storage/
@@ -452,18 +453,18 @@ category status summaries are all **computed**, not stored.
 
 ### 10.1 Implementation notes (milestone 2)
 
-The authoritative schema is `fishy/storage/schema/001_init.sql`. It differs from the sketch
+The authoritative schema is `causes/storage/schema/001_init.sql`. It differs from the sketch
 above in these deliberate ways:
 
 - **Journal mode:** `journal_mode=DELETE` with `synchronous=FULL` instead of WAL. It is just as
   crash-safe (verified by a test that kills the process mid-transaction), and it never leaves
-  `-wal`/`-shm` side files, so a `.fishy` file can be copied or emailed while open.
+  `-wal`/`-shm` side files, so a `.causes` file can be copied or emailed while open.
 - **Stable ids:** `bone`, `log_entry` and `attachment` use `AUTOINCREMENT`, so a deleted id is
   never reused. Plain SQLite reuses the highest id after a delete, which would break
   cross-references (FR-1.3) and undo.
 - **Constraints in the database:** a `CHECK` enforces that categories have no level or status and
   causes have both. `status.role` is restricted to the five roles. `PRAGMA application_id`
-  marks the file as a fishy project, so other SQLite files are rejected on open.
+  marks the file as a Causes project, so other SQLite files are rejected on open.
 - **`level.eliminated`** flag marks levels drawn dimmed or struck through (Ruled Out), instead of
   matching on the level's name.
 - **Attachments** cascade-delete with their log entry (no orphaned blobs). Undo restores them.
@@ -482,12 +483,12 @@ above in these deliberate ways:
   owning entry; saving adopts them, cancelling deletes them, and opening a project removes any
   left behind by a crash. Undoing an entry's creation removes its images; redo restores them.
   The manual-vs-date order toggle is an app setting, not a project setting.
-- **Theme (UI-1, after milestone 5):** `fishy/theme.py` owns every UI color. It applies an explicit
+- **Theme (UI-1, after milestone 5):** `causes/theme.py` owns every UI color. It applies an explicit
   Fusion `QPalette` per mode (so nothing half-follows the OS, which caused unreadable white-on-white
   entries in Windows dark mode) plus a small app stylesheet; widgets opt in with properties
   (`muted`, `separator`, `#entryCard`) instead of hardcoding colors. Markdown entries switch code
   backgrounds and the Pygments style (`default` / `github-dark`). The mode is an app setting.
-- **Export (milestone 6):** exports are drawn from a separate off-screen scene (`fishy/export/`),
+- **Export (milestone 6):** exports are drawn from a separate off-screen scene (`causes/export/`),
   so they never include the selection, zoom or UI theme. Diagram fonts are in points, which Qt
   scales by the output device's DPI, so SVG and PDF are written at the screen's logical 96 dpi
   (still vector) and the PNG DPI is set as metadata only after painting; otherwise text came out
@@ -508,32 +509,34 @@ above in these deliberate ways:
   snapshots carry their `task_bone` rows so undoing a bone delete relinks its tasks.
   References are parsed by a markdown-it inline rule (so they stay literal inside code):
   `[[task:N]]`, and `[[task:new]]` / `[[task:new:x]]` for checkbox lines waiting to become
-  tasks on save (`fishy/task_markup.py`). The show-done toggle is an app setting
+  tasks on save (`causes/task_markup.py`). The show-done toggle is an app setting
   (`tasks/show_done`).
 - **Task icons (2026-12 phase 3, schema v4):** `004_task_icons.sql` adds `task_state.icon`, a name
-  from `fishy/task_icons.py`. States on the four default symbols get the matching icon; others keep
+  from `causes/task_icons.py`. States on the four default symbols get the matching icon; others keep
   their symbol, which is also the fallback for a name this version doesn't know. It also adds
   `history.via` (`edit`, `undo` or `redo`) and clears pins left on childless bones. `theme.py` draws
   the SVG files, replaces their color, and keeps ready-made sizes for 100–200% display scaling.
 - **Events (2026-12 phase 4, schema v5):** `005_events.sql` adds `event_category` and `event`
   (`AUTOINCREMENT` id) with the five starting categories. Times are UTC in one fixed text format, so
-  they sort and compare as text. `fishy/event_time.py` converts to local time with Qt, because
+  they sort and compare as text. `causes/event_time.py` converts to local time with Qt, because
   Python's conversion can fail on Windows before 1970. Events are saved from a dialog as one undo
   step, unlike tasks, so an event never exists with a placeholder time. Clicked event links
   open after the click has finished, because saving redraws the entry that was clicked.
 - **Event timeline (2026-12 phase 5, schema v6):** `006_event_gap.sql` adds
-  `project.event_gap_hours` (0 = never). `fishy/layout/event_timeline.py` places everything in pure
+  `project.event_gap_hours` (0 = never). `causes/layout/event_timeline.py` places everything in pure
   Python; `views/event_timeline.py` paints it directly instead of using a `QGraphicsScene`, because
   every zoom step lays the axis out again. *Now* counts as a point in time, so a wait before the
   next event can show as two breaks.
 - **Modes (2026-12 phase 6):** the main window's center is a `QStackedWidget` of a causes page and
   `EventsPanel`, which moves whole into `EventsWindow` when popped out. Shortcuts shared by both modes
   belong to the main window, because Qt ignores those of a hidden toolbar.
-- **Activity (2026-12 phase 7):** `fishy/activity.py` reads `history` rows. Rows about the same thing
+- **Activity (2026-12 phase 7):** `causes/activity.py` reads `history` rows. Rows about the same thing
   and the same fields form a stack: an undo removes the last change and a redo puts it back, so what is
   left always adds up to the current state. New rows are read incrementally by id.
-- **Bulk add (2026-12):** `fishy/bulk_add.py` reads the text; `ProjectDocument.add_bones`, `add_tasks` and
+- **Bulk add (2026-12):** `causes/bulk_add.py` reads the text; `ProjectDocument.add_bones`, `add_tasks` and
   `add_events` add a list in one transaction and one undo step.
+- **Renamed from fishy (2026-12):** the file format is unchanged, and `application_id` still spells
+  "FSHY" so old and new files are recognized alike. The first run copies the old app settings.
 
 ## 11. Decisions
 
@@ -567,6 +570,7 @@ above in these deliberate ways:
 | Q24 | Merge events and the evidence timeline? | No. They stay separate views (FR-5.6, §4.10). Activity can list events among the rest. |
 | Q25 | Two things called *Timeline*? | The evidence list is now *Activity*, with level, status and task changes too. |
 | Q26 | Bulk add from text or CSV? | Text first (§4.11). CSV could come later through the same preview, to set assignees, due dates and a category per event. |
+| Q27 | Name and file extension? | Causes, with `.causes` files. `.rca` was the other option; it is a common abbreviation that other tools could use. |
 
 ### 11.2 Open
 

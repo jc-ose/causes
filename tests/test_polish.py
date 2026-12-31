@@ -7,13 +7,13 @@ import pytest
 from PySide6.QtCore import QModelIndex, QSettings
 from PySide6.QtGui import QColor
 
-from fishy import theme
-from fishy.app import MainWindow, create_sample_project
-from fishy.filtering import BoneFilter, apply_filter
-from fishy.project_lock import ProjectLock, lock_path
-from fishy.views.choices_dialog import LEVEL_TEMPLATE_KEY
-from fishy.views.diagram_view import BoneLineItem, LabelItem
-from fishy.views.settings_dialog import (
+from causes import theme
+from causes.app import MainWindow, create_sample_project
+from causes.filtering import BoneFilter, apply_filter
+from causes.project_lock import ProjectLock, lock_path
+from causes.views.choices_dialog import LEVEL_TEMPLATE_KEY
+from causes.views.diagram_view import BoneLineItem, LabelItem
+from causes.views.settings_dialog import (
     NEW_STYLE_KEY,
     NEW_TEMPLATE_KEY,
     USER_NAME_KEY,
@@ -25,7 +25,7 @@ from fishy.views.settings_dialog import (
 
 @pytest.fixture
 def doc(qapp, tmp_path):
-    d = create_sample_project(tmp_path / "s.fishy")
+    d = create_sample_project(tmp_path / "s.causes")
     yield d
     d.close()
 
@@ -111,7 +111,7 @@ def settings(tmp_path):
 def win(qtbot, tmp_path, settings):
     w = MainWindow(settings)
     qtbot.addWidget(w)
-    w._set_doc(create_sample_project(tmp_path / "s.fishy"))
+    w._set_doc(create_sample_project(tmp_path / "s.causes"))
     return w
 
 
@@ -187,7 +187,7 @@ def test_filter_text_debounced_and_cleared_on_new_project(win, qtbot, tmp_path):
     qtbot.waitUntil(lambda: win.filter_result is not None, timeout=2000)
     assert all("seal" in (win.doc.tree.bones[b].title + win.doc.tree.bones[b].description)
                .lower() or win.doc.numbers[b] == "seal" for b in win.filter_result.matches)
-    win._set_doc(create_sample_project(tmp_path / "other.fishy"))
+    win._set_doc(create_sample_project(tmp_path / "other.causes"))
     assert win.filter_result is None and win.filter_panel.text.text() == ""
 
 
@@ -198,7 +198,7 @@ def test_filter_panel_rebuilds_when_levels_change(win):
 
 
 def test_exports_ignore_the_filter(win):
-    from fishy.export import DiagramExportOptions, build_scene
+    from causes.export import DiagramExportOptions, build_scene
 
     win.filter_panel.level_boxes[level_id(win.doc, "Root Cause")].setChecked(True)
     scene = build_scene(win.doc, win.measure, DiagramExportOptions())
@@ -256,7 +256,7 @@ def test_new_project_uses_defaults(win, settings, tmp_path, monkeypatch):
 
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Line 4", True))
     monkeypatch.setattr(QInputDialog, "getItem", get_item)
-    monkeypatch.setattr(win, "_ask_path", lambda title: tmp_path / "new.fishy")
+    monkeypatch.setattr(win, "_ask_path", lambda title: tmp_path / "new.causes")
     win.new_project()
     assert seen["default"] == "4S"
     assert win.doc.project.style_preset == "Compact"
@@ -284,7 +284,7 @@ def test_reset_saved_level_template(win, qtbot, settings):
 def test_recent_projects_most_recent_first_deduplicated_capped(win, tmp_path):
     paths = []
     for i in range(10):
-        p = tmp_path / f"p{i}.fishy"
+        p = tmp_path / f"p{i}.causes"
         create_sample_project(p).close()
         paths.append(p)
         assert win.open_project(p)
@@ -297,7 +297,7 @@ def test_recent_projects_most_recent_first_deduplicated_capped(win, tmp_path):
 
 
 def test_recent_menu_marks_missing_and_forgets_on_failure(win, tmp_path):
-    gone = tmp_path / "gone.fishy"
+    gone = tmp_path / "gone.causes"
     create_sample_project(gone).close()
     win.open_project(gone)
     win._set_doc(None)
@@ -325,7 +325,7 @@ def test_recent_menu_marks_missing_and_forgets_on_failure(win, tmp_path):
 @pytest.fixture
 def opened(win, tmp_path):
     """A window that opened its project the normal way (so it holds the lock)."""
-    path = tmp_path / "locked.fishy"
+    path = tmp_path / "locked.causes"
     create_sample_project(path).close()
     assert win.open_project(path)
     return win
