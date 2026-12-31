@@ -15,7 +15,8 @@
 > v0.17 records phase 4 (§4.10, UI-2, FR-8.5, FR-8.6, §10.1 schema v5, Q23, Q24);
 > v0.18 records phase 5 (FR-10.4, FR-10.8 – FR-10.11, §10.1 schema v6, Q25);
 > v0.19 records phase 6 (UI-2, FR-10.4, FR-10.12, §10.1, Q1, Q23);
-> v0.20 records phase 7 (FR-5.6, FR-9.1, §10.1, Q24, Q25).
+> v0.20 records phase 7 (FR-5.6, FR-9.1, §10.1, Q24, Q25);
+> v0.21 records bulk add (§4.11, §1.2, Q12, Q26).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -40,7 +41,7 @@ diagram generated and up to date automatically.
 - Other RCA methods (5-Whys, fault tree). The data model should not rule them out.
 - Free-form manual positioning of bones on the diagram (layout is always automatic).
 - Report generation beyond diagram export (e.g., a full investigation report PDF). **Planned as a future focus**; the JSON export (FR-8.5) and the data model should make it straightforward.
-- Importing from other tools (Excel, Visio, Minitab).
+- Importing files from other tools (Excel, Visio, Minitab), and CSV. Lists can be pasted as text (§4.11).
 - Release-tested support for macOS/Linux.
 - Cloud storage, accounts, permissions.
 
@@ -255,6 +256,24 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **FR-10.12 Details.** Beside the table, a read-only panel shows the selected event's title, time,
   category, rendered description, stamps, and the entries that mention it. Choosing one goes to it in
   Causes. *Edit…* opens the event. An event opened from a link in an entry offers *Show in Events*.
+
+### 4.11 Bulk add
+
+- **FR-11.1** *Bulk add…* (Ctrl+Shift+B) opens a window with a tab each for causes, tasks and events. The
+  user types or pastes one item per line and sees a live preview of exactly what will be added.
+  Nothing is saved until *Add*, and the whole list is one undo step.
+- **FR-11.2 Causes.** Indents (tabs or spaces) give sub-causes. The list goes under any bone, or at the
+  top level, where unindented lines become categories. Bullets and list numbers are removed; a
+  number that is part of the text ("1.5 bar drop") stays. Lists pasted from Word nest by their
+  bullets, because Word leaves the indents out. The app's own *Copy outline* text can be pasted
+  back; its levels and statuses are dropped.
+- **FR-11.3 Tasks.** `[x]` marks a task done. All are linked to one chosen bone, or to none.
+- **FR-11.4 Events.** `date: title` or `date time: title`, in one category for the list. Dates can be
+  year-first, all numbers, or with an English month name, and must have a year. The order of dates
+  like 03/04/2026 starts as Windows has it and can be changed. With no time, an event is at
+  00:00 (FR-10.2). Log times with `Z` or an offset are converted to local time.
+- **FR-11.5** A line that can't be read is listed with the reason, and nothing can be added until it is
+  fixed or removed. Blank lines, empty bullets and lines made only of dashes are skipped.
 
 ## 5. User Interface
 
@@ -513,6 +532,8 @@ above in these deliberate ways:
 - **Activity (2026-12 phase 7):** `fishy/activity.py` reads `history` rows. Rows about the same thing
   and the same fields form a stack: an undo removes the last change and a redo puts it back, so what is
   left always adds up to the current state. New rows are read incrementally by id.
+- **Bulk add (2026-12):** `fishy/bulk_add.py` reads the text; `ProjectDocument.add_bones`, `add_tasks` and
+  `add_events` add a list in one transaction and one undo step.
 
 ## 11. Decisions
 
@@ -531,7 +552,7 @@ above in these deliberate ways:
 | Q9 | Strict Material Design? | No. Simple theming for a modern look; Qt Widgets chosen (UI-1, §8.2). |
 | Q10 | Embedded or linked images? | Embedded in the project file (FR-7.3). |
 | Q11 | Printable investigation report? | Valuable, but a future focus; out of scope for v1 (§1.2). |
-| Q12 | Import from other tools? | No import in v1 (§1.2). |
+| Q12 | Import from other tools? | No file import in v1 (§1.2). Lists can be pasted as text (§4.11). |
 | Q13 | Manual order for log entries? | Included, with a toggle between manual order and date order (FR-5.1a). |
 | Q14 | Do categories have an evidence log? | No. Categories have a title and description only (FR-1a.4). |
 | Q15 | Can a parent cause be pinned to a manual level? | Yes, with a visible pin marker; categories can't be pinned (FR-3.7). |
@@ -545,6 +566,7 @@ above in these deliberate ways:
 | Q23 | Where do events live? | In a mode of their own, or popped out to a window (UI-2). Changed from swapping with the diagram, which left the bone table under the events. |
 | Q24 | Merge events and the evidence timeline? | No. They stay separate views (FR-5.6, §4.10). Activity can list events among the rest. |
 | Q25 | Two things called *Timeline*? | The evidence list is now *Activity*, with level, status and task changes too. |
+| Q26 | Bulk add from text or CSV? | Text first (§4.11). CSV could come later through the same preview, to set assignees, due dates and a category per event. |
 
 ### 11.2 Open
 

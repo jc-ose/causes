@@ -305,14 +305,14 @@ class BoneTreeModel(QAbstractItemModel):
 
     # ----- notifications driven by the document -------------------------- #
 
-    def begin_insert(self, parent_id: int | None, row: int) -> None:
-        self.beginInsertRows(self.index_for(parent_id), row, row)
+    def begin_insert(self, parent_id: int | None, row: int, count: int = 1) -> None:
+        self.beginInsertRows(self.index_for(parent_id), row, row + count - 1)
 
     def end_insert(self) -> None:
         self.endInsertRows()
 
-    def begin_remove(self, parent_id: int | None, row: int) -> None:
-        self.beginRemoveRows(self.index_for(parent_id), row, row)
+    def begin_remove(self, parent_id: int | None, row: int, count: int = 1) -> None:
+        self.beginRemoveRows(self.index_for(parent_id), row, row + count - 1)
 
     def end_remove(self) -> None:
         self.endRemoveRows()

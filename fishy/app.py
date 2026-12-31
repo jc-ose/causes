@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QToolBar,
     QToolButton,
+    QWidget,
     QWidgetAction,
 )
 
@@ -138,6 +139,8 @@ class MainWindow(QMainWindow):
         self.events_panel.popOutRequested.connect(self._toggle_events_window)
         self.events_panel.openEntry.connect(self.open_entry_in_front)
         self.events_panel.boneClicked.connect(self.show_bone_in_front)
+        self.events_panel.bulkAddRequested.connect(
+            lambda: self.bulk_add("events", self.events_panel.window()))
         self.events_window: EventsWindow | None = None
         self.mode_stack = QStackedWidget()
         self.mode_stack.addWidget(self.main_split)
@@ -275,7 +278,10 @@ class MainWindow(QMainWindow):
                       tip="Add a cause under the selection (Tab in the tree)"),
             self._act("Delete", lambda: self.delete_bone(self.tree.current_bone()),
                       tip="Delete the selection (Delete in the tree)"),
+            self._act("Bulk add…", lambda: self.bulk_add("causes"), "Ctrl+Shift+B",
+                      tip="Paste or type a list of causes, tasks or events"),
         ]
+        self.addAction(self.edit_actions[-1])  # its shortcut works in both modes
         for act in self.edit_actions:
             bar.addAction(act)
         bar.addSeparator()
@@ -918,6 +924,8 @@ class MainWindow(QMainWindow):
             self.tasks_window = TasksWindow(self.doc, self)
             self.tasks_window.boneSelected.connect(self.select_bone)
             self.tasks_window.openEntry.connect(self.open_entry)
+            self.tasks_window.bulkAddRequested.connect(
+                lambda: self.bulk_add("tasks", self.tasks_window))
         self.tasks_window.show()
         self.tasks_window.raise_()
         self.tasks_window.activateWindow()
@@ -1001,8 +1009,10 @@ class MainWindow(QMainWindow):
     # Selection sync (UI-5)
     # ===================================================================== #
 
-    def _expand_parent(self, parent: QModelIndex, *_args) -> None:
+    def _expand_parent(self, parent: QModelIndex, first: int, last: int) -> None:
         self.tree.expand(parent)
+        for row in range(first, last + 1):  # they can come with sub-causes
+            self.tree.expandRecursively(self.doc.model.index(row, 0, parent))
 
     def _tree_current_changed(self, current: QModelIndex, _prev: QModelIndex) -> None:
         bone = self.tree.current_bone()
@@ -1084,6 +1094,36 @@ class MainWindow(QMainWindow):
             return
         self.tree.expand(self.doc.model.index_for(bone_id))
         self._added(self.doc.add_bone(bone_id, "New cause"))
+
+    def bulk_add(self, kind: str, parent: QWidget | None = None) -> None:
+        """Paste a list. `parent` is the window it was asked for in, if not this one."""
+        from fishy.views.bulk_add import BulkAddDialog
+
+        if not self.doc:
+            return
+        self.details._flush()
+        if kind == "causes" and self.mode() == "events":  # by its shortcut
+            kind = "events"
+        bone = None if parent is self.tasks_window and parent is not None else \
+            self.tree.current_bone()
+        dlg = BulkAddDialog(self.doc, kind, bone, parent or self)
+        dlg.exec()
+        dlg.deleteLater()
+        self._bulk_added(dlg.added)
+
+    def _bulk_added(self, added: dict[str, list[int]]) -> None:
+        if not added:
+            return
+        note = ""
+        if causes := added.get("causes"):
+            self.select_bone(causes[0])
+            if self.filter_result is not None and not set(causes) <= self.filter_result.visible:
+                note = " The filter is hiding some of them."
+        if events := added.get("events"):
+            self.events_panel.show_added(events)
+        what = " and ".join(f"{len(ids)} {kind if len(ids) != 1 else kind[:-1]}"
+                            for kind, ids in added.items())
+        self.statusBar().showMessage(f"Added {what}.{note}", 6000)
 
     def _confirm_kind_change(self, bone_id: int, new_kind: str) -> bool:
         title = self.doc.bone(bone_id).title
@@ -1169,6 +1209,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("Add cause", lambda: self.add_child(bone_id))
         menu.addAction("Add sibling", lambda: self.add_sibling(bone_id))
+        menu.addAction("Bulk add…", lambda: self.bulk_add("causes"))
         if doc.tree.kids(bone_id):
             col = menu.addAction("Collapse in diagram")
             col.setCheckable(True)

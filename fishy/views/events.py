@@ -419,6 +419,7 @@ class EventsPanel(QWidget):
     popOutRequested = Signal()  # or back in, when it's in its own window
     openEntry = Signal(int, int)  # bone id, entry id
     boneClicked = Signal(int)  # a link to a cause, in the details
+    bulkAddRequested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -443,6 +444,10 @@ class EventsPanel(QWidget):
         self.add_btn = QPushButton("+ Event")
         self.add_btn.clicked.connect(self.add_event)
         bar.addWidget(self.add_btn)
+        self.bulk_btn = QPushButton("Bulk add…")
+        self.bulk_btn.setToolTip("Paste or type a list of events (Ctrl+Shift+B)")
+        self.bulk_btn.clicked.connect(self.bulkAddRequested)
+        bar.addWidget(self.bulk_btn)
         bar.addSeparator()
         self.search = QLineEdit()
         self.search.setMinimumWidth(80)
@@ -719,6 +724,13 @@ class EventsPanel(QWidget):
         self.table.setCurrentIndex(index)
         self.table.scrollTo(index)
 
+    def show_added(self, event_ids: list[int]) -> None:
+        """Select the first, dropping the filter if it hides any of them."""
+        visible = set(self.proxy.visible_event_ids())
+        for event_id in (next((e for e in event_ids if e not in visible), None), event_ids[0]):
+            if event_id is not None:
+                self.select_event(event_id)
+
     def _remember_current(self) -> None:
         self._keep = self.current_event()
 
@@ -812,6 +824,7 @@ class EventsWindow(QMainWindow):
         # The main window's shortcuts don't reach another window.
         for seq, fn in (("Ctrl+Z", undo), ("Ctrl+Y", redo), ("Ctrl+0", panel.timeline.fit),
                         ("Ctrl+F", panel.search.setFocus), ("Escape", self.close),
+                        ("Ctrl+Shift+B", panel.bulkAddRequested.emit),
                         *((f"Ctrl+{n}", lambda v=v: panel.show_view(v))
                           for n, v in enumerate(("timeline", "both", "table"), 1))):
             QShortcut(QKeySequence(seq), self, activated=fn)

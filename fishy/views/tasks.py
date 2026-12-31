@@ -511,7 +511,6 @@ class BoneTasksSection(QWidget):
         self.list.setHeaderHidden(True)
         self.list.setRootIsDecorated(False)
         self.list.setIndentation(0)
-        self.list.setUniformRowHeights(True)
         self.list.setIconSize(QSize(20, 20))
         self.list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -620,9 +619,9 @@ class BoneTasksSection(QWidget):
         """Size the list to its rows (up to MAX_ROWS, then it scrolls): no empty box."""
         if not rows:
             return
-        row_h = max(self.list.sizeHintForRow(0), self.list.iconSize().height() + 6)
-        frame = 2 * self.list.frameWidth()
-        self.list.setFixedHeight(min(rows, self.MAX_ROWS) * row_h + frame + 2)
+        # Group headings have no icon, so they are shorter than the task rows.
+        height = sum(self.list.sizeHintForRow(i) for i in range(min(rows, self.MAX_ROWS)))
+        self.list.setFixedHeight(height + 2 * self.list.frameWidth() + 2)
 
     def _row(self, task_id: int, faded: bool) -> QTreeWidgetItem:
         doc = self.doc
@@ -793,6 +792,7 @@ class TasksWindow(QDialog):
 
     boneSelected = Signal(int)
     openEntry = Signal(int, int)
+    bulkAddRequested = Signal()
 
     def __init__(self, doc: ProjectDocument, parent=None) -> None:
         from fishy.models.task_table_model import TaskCol, TaskFilterProxy, TaskTableModel
@@ -878,6 +878,10 @@ class TasksWindow(QDialog):
         self.export_btn = QPushButton("Export CSV…")
         self.export_btn.clicked.connect(self.export_csv)
         bottom.addWidget(self.new_btn)
+        self.bulk_btn = QPushButton("Bulk add…")
+        self.bulk_btn.setToolTip("Paste or type a list of tasks")
+        self.bulk_btn.clicked.connect(self.bulkAddRequested)
+        bottom.addWidget(self.bulk_btn)
         bottom.addWidget(self.export_btn)
         layout.addLayout(bottom)
 

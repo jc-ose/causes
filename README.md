@@ -27,6 +27,7 @@ See [requirements.md](requirements.md) for the full specification.
   their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **Bulk add: done.** Paste or type a list of causes, tasks or events. No change to the file format.
 - **December 2026 upgrade, phase 7: done.** Activity replaces the evidence timeline: evidence, changes
   and events in one list. Enter closes the task window.
 - **December 2026 upgrade, phase 6: done.** Two modes, Causes and Events, each with its own views and
@@ -95,7 +96,7 @@ Keys in the tree (when not typing in a cell):
 
 Window-wide shortcuts: Ctrl+Z / Ctrl+Y undo/redo · Ctrl+F find · Ctrl+Shift+F filter ·
 Ctrl+1 picture only · Ctrl+2 both · Ctrl+3 table only · Ctrl+4 switch between Causes and Events ·
-Ctrl+0 fit · Ctrl+E zoom to selection · Ctrl+Shift+E export · Ctrl+Shift+C copy diagram image ·
+Ctrl+Shift+B bulk add · Ctrl+0 fit · Ctrl+E zoom to selection · Ctrl+Shift+E export · Ctrl+Shift+C copy diagram image ·
 Ctrl+, settings.
 
 Other ways to edit:
@@ -109,6 +110,20 @@ Other ways to edit:
 - Double-click a bone in the diagram to jump to its title in the details panel.
 - The scroll wheel never changes a dropdown or date field; it scrolls the panel instead.
 - Moves that turn a cause into a category (or the reverse) ask first.
+
+### Bulk add
+
+**Bulk add…** (Ctrl+Shift+B, also in Events and the Tasks window) adds a whole list at once. Type or
+paste one item per line; the preview shows what you'll get, and one undo takes it all out again.
+
+| Tab | Write | Notes |
+|---|---|---|
+| **Causes** | An indented list | Tab / Shift+Tab move the selected lines in and out. Bullets and list numbers are removed. |
+| **Tasks** | `Call the vendor` or `[x] Call the vendor` | `[x]` is done. Link them all to one bone, or none. |
+| **Events** | `2026-12-03 14:30: Pump tripped` | Also `12/3/2026 2:30 PM`, `Dec 3, 2026` or `3 Dec 2026`. No time means 00:00. |
+
+A line that can't be read is marked with the reason. Click it to go to that line; **Add** waits until
+it's fixed or removed.
 
 ### Evidence
 
@@ -274,6 +289,7 @@ move on. Exports ignore the filter, and it isn't saved with the project.
 fishy/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
+  bulk_add.py          # typed or pasted lists -> causes, tasks, events; no Qt
   activity.py          # history rows -> changes still in effect; no Qt
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
@@ -296,6 +312,7 @@ fishy/
     legend.py          # diagram legend (levels + definitions, status key)
     evidence.py        # evidence log cards, entry editor, image viewer
     activity.py        # the Activity window
+    bulk_add.py        # the Bulk add window
     evidence_bar.py    # the bar offering a pre-filled entry
     markdown_view.py   # QTextBrowser that renders entries and loads project images
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
@@ -323,11 +340,11 @@ fishy/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 524 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 593 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,
-                       #   recent projects, locking, tasks, events
+                       #   recent projects, locking, tasks, events, bulk add
 ```
 
 ### Data flow

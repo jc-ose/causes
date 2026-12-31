@@ -244,6 +244,28 @@ def test_category_groups(qtbot, doc, tmp_settings):
     assert headers == ["1.1 c1"]
 
 
+def test_task_icons_fit_their_rows_under_a_group_heading(qtbot, doc, tmp_settings):
+    """A heading has no icon, so rows sized from the first one were too short for icons."""
+    cat = doc.tree.roots()[0]
+    for n in range(2):
+        cause = doc.add_bone(cat, f"c{n}")
+        doc.add_task("a", [cause])
+        doc.add_task("b", [cause])
+    sec = _section(qtbot, doc, tmp_settings, cat)
+    sec.resize(400, 400)
+    sec.show()
+    tree = sec.list
+    items = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+    assert items[0].text(1) == "1.1 c0"  # the heading comes first
+    rects = [tree.visualItemRect(i) for i in items]
+    for item, rect in zip(items, rects, strict=True):
+        if item.data(0, 256) is not None:
+            assert rect.height() >= tree.iconSize().height()
+    # all six rows show without scrolling, and with no empty strip below them
+    assert tree.verticalScrollBar().maximum() == 0
+    assert 0 <= tree.viewport().height() - (rects[-1].bottom() + 1) <= 4
+
+
 def test_section_click_symbol_toggles_and_add(qtbot, doc_with_cause, tmp_settings, monkeypatch):
     from fishy.views import tasks as tasks_view
 

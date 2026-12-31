@@ -330,6 +330,49 @@ class ProjectDocument(QObject):
         kind = "category" if parent_id is None else "cause"
         return state["id"] if self._run(f"Add {kind}", do, undo) else None
 
+    def add_bones(self, parent_id: int | None, items: Iterable[tuple[int, str]]
+                  ) -> list[int] | None:
+        """Add a list of (depth, title) after the parent's children, as one step. Depth 0 is
+        directly under the parent; each item is below the nearest shallower one before it."""
+        items = list(items)
+        if not items:
+            return []
+        state: dict[str, Any] = {}
+        row = len(self.tree.kids(parent_id))
+        count = sum(depth == 0 for depth, _ in items)
+
+        def do() -> None:
+            with self.repo.tx():
+                if "snaps" in state:  # redo: the same ids
+                    for snap in state["snaps"]:
+                        self.repo.restore_subtree(snap)
+                else:
+                    ids: list[int] = []
+                    path: list[int | None] = [parent_id]
+                    for depth, title in items:
+                        del path[depth + 1:]
+                        ids.append(self.repo.add_bone(path[-1], title).id)
+                        path.append(ids[-1])
+                    state["ids"] = ids
+                    state["tops"] = [i for i, (depth, _) in zip(ids, items, strict=True)
+                                     if depth == 0]
+            self._model_insert(parent_id, row, count)
+
+        def undo() -> None:
+            with self.repo.tx():
+                snaps = [self.repo.delete_bone(i, unpin_parent=False)
+                         for i in reversed(state["tops"])]
+            state["snaps"] = snaps[::-1]
+            self.model.begin_remove(parent_id, row, count)
+            self._reload_bones()
+            self.model.end_remove()
+            self._after_structure()
+
+        kinds = ("category", "categories") if parent_id is None and count == len(items) else (
+            "bone", "bones") if parent_id is None else ("cause", "causes")
+        text = f"Add {len(items)} {kinds[len(items) != 1]}"
+        return state["ids"] if self._run(text, do, undo) else None
+
     def delete_bone(self, bone_id: int) -> bool:
         state: dict[str, Any] = {}
 
@@ -470,8 +513,8 @@ class ProjectDocument(QObject):
         root = snap["bones"][0]
         self._model_insert(root["parent_id"], root["position"])
 
-    def _model_insert(self, parent_id: int | None, row: int) -> None:
-        self.model.begin_insert(parent_id, row)
+    def _model_insert(self, parent_id: int | None, row: int, count: int = 1) -> None:
+        self.model.begin_insert(parent_id, row, count)
         self._reload_bones()
         self.model.end_insert()
         self._after_structure()
@@ -816,6 +859,43 @@ class ProjectDocument(QObject):
 
         return state["id"] if self._run("Add task", do, undo) else None
 
+    def add_tasks(self, items: Iterable[tuple[str, bool]], bone_ids: Iterable[int] = ()
+                  ) -> list[int] | None:
+        """Add (title, done) tasks with the same links, as one step."""
+        items, bone_ids = list(items), list(bone_ids)
+
+        def add() -> list[int]:
+            todo, done = default_state_id(self.task_states), done_state_id(self.task_states)
+            return [self.repo.add_task(title, bone_ids, state_id=done if checked else todo)
+                    for title, checked in items]
+
+        return self._add_many("task", len(items), add, self.repo.delete_task,
+                              self.repo.restore_task, self._after_tasks)
+
+    def _add_many(self, noun: str, count: int, add: Callable[[], list[int]],
+                  delete: Callable[[int], Any], restore: Callable[[Any], None],
+                  after: Callable[[], None]) -> list[int] | None:
+        if not count:
+            return []
+        state: dict[str, Any] = {}
+
+        def do() -> None:
+            with self.repo.tx():
+                if "snaps" in state:  # redo: the same ids
+                    for snap in state["snaps"]:
+                        restore(snap)
+                else:
+                    state["ids"] = add()
+            after()
+
+        def undo() -> None:
+            with self.repo.tx():
+                state["snaps"] = [delete(i) for i in state["ids"]]
+            after()
+
+        text = f"Add {count} {noun}{'s' if count != 1 else ''}"
+        return state["ids"] if self._run(text, do, undo) else None
+
     def update_task(self, task_id: int, text: str = "Edit task", **fields: Any) -> bool:
         state: dict[str, Any] = {}
 
@@ -968,6 +1048,15 @@ class ProjectDocument(QObject):
             self._after_events()
 
         return state["id"] if self._run("Add event", do, undo) else None
+
+    def add_events(self, items: Iterable[tuple[str, str]], category_id: int | None = None
+                   ) -> list[int] | None:
+        """Add (title, time in UTC) events in one category, as one step."""
+        items = list(items)
+        return self._add_many(
+            "event", len(items),
+            lambda: [self.repo.add_event(title, when, category_id) for title, when in items],
+            self.repo.delete_event, self.repo.restore_event, self._after_events)
 
     def update_event(self, event_id: int, text: str = "Edit event", **fields: Any) -> bool:
         state: dict[str, Any] = {}
