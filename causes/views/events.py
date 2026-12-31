@@ -13,10 +13,11 @@ import html
 import re
 from pathlib import Path
 
-from PySide6.QtCore import QDate, QDateTime, QEvent, QSize, Qt, QTime, QTimer, QTimeZone, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QDate, QEvent, QSize, Qt, QTime, QTimer, QTimeZone, Signal
+from PySide6.QtGui import QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDateTimeEdit,
     QDialog,
@@ -46,7 +47,15 @@ from PySide6.QtWidgets import (
 from causes import theme
 from causes.document import ProjectDocument
 from causes.domain import Event
-from causes.event_time import DISPLAY, event_time, to_local, to_utc
+from causes.event_time import (
+    DISPLAY,
+    named_event_time,
+    now_in,
+    to_local,
+    to_utc,
+    zone_choices,
+    zone_label,
+)
 from causes.markdown_render import EventLabel, summary_line
 from causes.models.bone_tree_model import local_time
 from causes.models.event_table_model import (
@@ -65,14 +74,15 @@ GAPS = {0: "Never", 1: "1 hour", 6: "6 hours", 24: "1 day", 72: "3 days", 168: "
         720: "1 month"}
 WIDTHS = {0: "Fill window", 800: "800 px", 1000: "1000 px", 1200: "1200 px", 1600: "1600 px"}
 CUSTOM = -1
+OTHER_ZONE = "?"
 
 
 def event_label_fn(doc: ProjectDocument) -> EventLabel:
     """Event id → what a rendered ``[[event:N]]`` shows (None once deleted)."""
 
     def label(event_id: int) -> str | None:
-        event = doc.events.get(event_id)
-        return f"{event.title} ({event_time(event.happened_at)})" if event else None
+        event, zone = doc.events.get(event_id), doc.project.event_time_zone
+        return f"{event.title} ({named_event_time(event.happened_at, zone)})" if event else None
 
     return label
 
@@ -86,11 +96,50 @@ def pick_event(doc: ProjectDocument, parent: QWidget | None) -> int | None:
                                 "There are no events yet. Add them in Events (Ctrl+4 in the "
                                 "main window).")
         return None
-    items = [(f"{event_time(e.happened_at)}  {doc.event_category(e.id).name}: {e.title}", e.id,
+    zone = doc.project.event_time_zone
+    items = [(f"{named_event_time(e.happened_at, zone)}  "
+              f"{doc.event_category(e.id).name}: {e.title}", e.id,
               theme.swatch(doc.event_category(e.id).color))
              for e in doc.events.values()]
     dlg = _PickerDialog("Choose an event", items, parent)
     return dlg.chosen() if dlg.exec() == QDialog.DialogCode.Accepted else None
+
+
+def pick_zone(parent: QWidget | None) -> str | None:
+    """Let the user find a time zone by place or name; None if cancelled."""
+    from causes.views.tasks import _PickerDialog
+
+    dlg = _PickerDialog("Choose a time zone",
+                        [(text, name, QIcon()) for name, text in zone_choices()], parent)
+    dlg.search.setPlaceholderText("Type a city or a name, e.g. London or Eastern")
+    return dlg.chosen() if dlg.exec() == QDialog.DialogCode.Accepted else None
+
+
+def ask_keep_times(doc: ProjectDocument, zone: str, parent: QWidget | None) -> bool | None:
+    """Whether the events keep the times shown when the zone changes. None if cancelled."""
+    moved = doc.times_kept_in(zone)
+    if not moved:
+        return False  # the clocks agree, so there's nothing to choose
+    event = doc.events[max(moved, key=lambda i: doc.events[i].happened_at)]
+    before = to_local(event.happened_at, doc.project.event_time_zone).toString(DISPLAY)
+    after = to_local(event.happened_at, zone).toString(DISPLAY)
+    name = zone_label(zone) or "this computer's time zone"
+    box = QMessageBox(QMessageBox.Icon.Question, "Change the time zone",
+                      f"Which times should the events already entered have in {name}?",
+                      parent=parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    title = event.title if len(event.title) <= 60 else event.title[:59].rstrip() + "…"
+    box.setInformativeText(
+        f"For example, “{title}” shows {before}.\n\n"
+        f"Keep the times: it still shows {before}, but now that means {name}. "
+        f"Choose this if they were typed in {name}.\n\n"
+        f"Convert the times: it will show {after}, the same moment as before.\n\n"
+        "This applies to every event in the project, and can be undone.")
+    keep = box.addButton("Keep the times", QMessageBox.ButtonRole.AcceptRole)
+    convert = box.addButton("Convert the times", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.exec()
+    return {keep: True, convert: False}.get(box.clickedButton())
 
 
 def confirm_delete_event(doc: ProjectDocument, event_id: int, parent: QWidget | None) -> bool:
@@ -214,8 +263,9 @@ class EventDetails(QWidget):
         # A long word may break anywhere, or it would force the window wider.
         self.title.setText(re.sub(r"(\S{20})(?=\S)", "\\1\u200b", title))
         self.title.setToolTip(html.escape(event.title))
+        when = named_event_time(event.happened_at, doc.project.event_time_zone)
         self.when.setText(
-            f'{event_time(event.happened_at)} &nbsp;<span style="color: {category.color};">●'
+            f'{html.escape(when)} &nbsp;<span style="color: {category.color};">●'
             f'</span>&nbsp;{html.escape(category.name)}'
             + (" &nbsp;<i>upcoming</i>" if doc.is_event_upcoming(event.id) else ""))
         text = event.description or "*No description.*"
@@ -266,6 +316,7 @@ class EventEditor(QDialog):
         self.title = QLineEdit(event.title if event else "")
         self.title.setPlaceholderText("What happened, e.g. “Pump 3 tripped”")
         form.addRow("Title", self.title)
+        self.zone = doc.project.event_time_zone
         self.when = typed_dates(no_wheel(QDateTimeEdit()))
         # Shows a local clock, but without a zone: Qt would jump if a time that the clocks
         # skip in spring were passed through while typing.
@@ -273,11 +324,16 @@ class EventEditor(QDialog):
         self.when.setDisplayFormat(DISPLAY)
         self.when.setCalendarPopup(True)
         self.when.setDateRange(QDate(1900, 1, 1), QDate(2999, 12, 31))
-        shown = to_local(event.happened_at) if event else QDateTime.currentDateTime()
+        shown = to_local(event.happened_at, self.zone) if event else now_in(self.zone)
         self.when.setDate(shown.date())
         self.when.setTime(QTime(shown.time().hour(), shown.time().minute()))
-        self.when.setToolTip("Local date and time. It can be in the future.")
-        form.addRow("When", self.when)
+        self.when.setToolTip("It can be in the future. The time zone is set above the timeline.")
+        when_row = QHBoxLayout()
+        when_row.addWidget(self.when, 1)
+        self.zone_name = theme.mark(QLabel(zone_label(self.zone) or "this computer's time"),
+                                    muted=True)
+        when_row.addWidget(self.zone_name)
+        form.addRow("When", when_row)
         self.category = no_wheel(QComboBox())
         for c in doc.ordered_event_categories():
             self.category.addItem(theme.swatch(c.color), c.name, c.id)
@@ -337,7 +393,8 @@ class EventEditor(QDialog):
         fill_mentions(self.refs, self.doc, self.event_id)
 
     def _values(self) -> dict:
-        return dict(title=self.title.text().strip(), happened_at=to_utc(self.when.dateTime()),
+        return dict(title=self.title.text().strip(),
+                    happened_at=to_utc(self.when.dateTime(), self.zone),
                     category_id=self.category.currentData(),
                     description=self.description.toPlainText())
 
@@ -533,12 +590,34 @@ class EventsPanel(QWidget):
         self.empty = QLabel()
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         theme.mark(self.empty, muted=True)
-        layout.addWidget(self.empty, 1)
+        # With no events to show there's no timeline to set the time zone on, and it's best set
+        # before typing any.
+        self.empty_box = QWidget()
+        empty_layout = QVBoxLayout(self.empty_box)
+        empty_layout.addStretch(1)
+        empty_layout.addWidget(self.empty)
+        self.empty_zone = QWidget()
+        zone_row = QHBoxLayout(self.empty_zone)
+        zone_row.addStretch(1)
+        self.empty_zone_box = self._add_zone_box(zone_row, "Time zone of event times")
+        zone_row.addStretch(1)
+        empty_layout.addWidget(self.empty_zone)
+        empty_layout.addStretch(1)
+        layout.addWidget(self.empty_box, 1)
 
         # An upcoming event stops being one when its time passes, with nobody editing.
         self._upcoming: set[int] = set()
         self._clock = QTimer(self, interval=UPCOMING_CHECK_MS)
         self._clock.timeout.connect(self.check_upcoming)
+
+    def _add_zone_box(self, row: QHBoxLayout, label: str) -> QComboBox:
+        row.addWidget(QLabel(label))
+        box = no_wheel(QComboBox())
+        box.setToolTip("The time zone that event times are typed and shown in. Saved with the "
+                       "project.")
+        box.activated.connect(lambda _index: self._zone_chosen(box.currentData()))
+        row.addWidget(box)
+        return box
 
     def _build_timeline(self) -> QWidget:
         host = QWidget()
@@ -564,6 +643,15 @@ class EventsPanel(QWidget):
                                   "its width in exports. Saved with the project.")
         self.width_box.activated.connect(self._width_chosen)
         row.addWidget(self.width_box)
+        row.addSpacing(8)
+        self.zone_box = self._add_zone_box(row, "Time zone")
+        row.addSpacing(8)
+        self.now_check = QCheckBox("Now line")
+        self.now_check.setToolTip("Mark the current time, when there are upcoming events. Also "
+                                  "in exports. Saved with the project.")
+        self.now_check.clicked.connect(
+            lambda on: self.doc.set_project_fields(show_now=on))
+        row.addWidget(self.now_check)
         self.fit_btn = QPushButton("Fit")
         self.fit_btn.setToolTip("Show every event")
         row.addWidget(self.fit_btn)
@@ -685,6 +773,18 @@ class EventsPanel(QWidget):
         else:
             self.doc.set_project_fields(event_max_width=width)
 
+    def _zone_chosen(self, zone: str) -> None:
+        now = self.doc.project.event_time_zone
+        if zone == OTHER_ZONE:
+            zone = pick_zone(self)
+        keep = None
+        if zone is not None and zone != now:
+            keep = ask_keep_times(self.doc, zone, self)
+        if keep is None:
+            self._display_changed()  # show the one that's still set
+        else:
+            self.doc.set_event_time_zone(zone, keep)
+
     def _display_changed(self) -> None:
         hours = self.doc.project.event_gap_hours
         self.gap_box.clear()
@@ -704,8 +804,17 @@ class EventsPanel(QWidget):
         if width != self._width:  # zoomed in, a new width wouldn't show
             self._width = width
             self.timeline.auto_fit = True
-        if self.view() != "table":
-            self.timeline.relayout()
+        zone = self.doc.project.event_time_zone
+        for box in (self.zone_box, self.empty_zone_box):
+            box.clear()
+            box.addItem("This computer", "")
+            box.addItem("UTC", "UTC")
+            if zone not in ("", "UTC"):
+                box.addItem(zone_label(zone), zone)
+            box.addItem("Other…", OTHER_ZONE)
+            box.setCurrentIndex(box.findData(zone))
+        self.now_check.setChecked(self.doc.project.show_now)
+        self._draw_timeline()
 
     # ----- display -------------------------------------------------------- #
 
@@ -746,7 +855,8 @@ class EventsPanel(QWidget):
 
     def _show_table(self, on: bool, message: str) -> None:
         self.split.setVisible(on)
-        self.empty.setVisible(not on)
+        self.empty_box.setVisible(not on)
+        self.empty_zone.setVisible(self.doc is not None and not self.doc.events)
         self.empty.setText(message)
 
     def check_upcoming(self) -> None:

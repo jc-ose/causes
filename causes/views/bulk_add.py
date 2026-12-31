@@ -31,7 +31,7 @@ from causes import theme
 from causes.bulk_add import ORDERS, Line, read_causes, read_events, read_tasks
 from causes.document import ProjectDocument
 from causes.domain.tasks import default_state_id, done_state_id
-from causes.event_time import to_local, wall_to_utc
+from causes.event_time import to_local, wall_to_utc, zone_label
 from causes.views.wheel_guard import no_wheel
 
 LineRole = Qt.ItemDataRole.UserRole
@@ -44,13 +44,13 @@ def system_order() -> str:
     return "mdy" if fmt.find("m") < fmt.find("d") else "dmy"
 
 
-def stored_time(line: Line) -> str:
+def stored_time(line: Line, zone: str = "") -> str:
     w = line.when
     day, time = QDate(w.year, w.month, w.day), QTime(w.hour, w.minute)
     if line.utc:
         return QDateTime(day, time, QTimeZone(QTimeZone.Initialization.UTC)).toString(
             "yyyy-MM-ddTHH:mm:ss") + ".000Z"
-    return wall_to_utc(day, time)
+    return wall_to_utc(day, time, zone)
 
 
 class _ListEdit(QPlainTextEdit):
@@ -300,6 +300,10 @@ class EventsPage(_Page):
         self.order.setToolTip("How to read dates like 03/04/2026. It starts as Windows has it.")
         self.order.activated.connect(self.reread)
         self._option("Read 03/04/2026 as", self.order)
+        self.options.addSpacing(12)
+        zone = zone_label(doc.project.event_time_zone) or "this computer's time zone"
+        self.zone = theme.mark(QLabel(f"Times are in {zone}"), muted=True)
+        self.options.addWidget(self.zone)
         self.options.addStretch(1)
 
     def read(self, text):
@@ -311,7 +315,8 @@ class EventsPage(_Page):
             if line.error:
                 rows.append(self.error_item(line))
                 continue
-            shown = to_local(stored_time(line)).toString("d MMM yyyy  HH:mm")
+            zone = self.doc.project.event_time_zone
+            shown = to_local(stored_time(line, zone), zone).toString("d MMM yyyy  HH:mm")
             row = self.item(line, [shown, line.title])
             if not line.timed:
                 row.setToolTip(0, "No time given, so it's set to 00:00")
@@ -319,7 +324,8 @@ class EventsPage(_Page):
         self.preview.addTopLevelItems(rows)
 
     def add(self):
-        return self.doc.add_events([(x.title, stored_time(x)) for x in self.lines],
+        zone = self.doc.project.event_time_zone
+        return self.doc.add_events([(x.title, stored_time(x, zone)) for x in self.lines],
                                    self.category.currentData())
 
 

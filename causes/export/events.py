@@ -100,7 +100,7 @@ def build_event_scene(doc: ProjectDocument, event_ids: list[int],
         used = {doc.events[i].category_id for i in event_ids}
         entries = [(c.color, c.name, False)
                    for c in doc.ordered_event_categories() if c.id in used]
-        if timeline.art.now is not None:
+        if timeline.art.any_upcoming:
             entries.append((theme.LIGHT.muted, "Upcoming", True))
         key = KeyItem(entries, content.width())
         key.setPos(content.left() + 2, content.bottom() + KEY_GAP)

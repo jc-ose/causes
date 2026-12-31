@@ -41,6 +41,8 @@ class Project:
     show_status: bool = True
     event_gap_hours: int = 168  # event timeline: shorten longer empty stretches; 0 = never
     event_max_width: int = 0  # event timeline, px; 0 = as wide as the window
+    event_time_zone: str = ""  # IANA name; empty = the computer's own
+    show_now: bool = True  # the "now" line on the event timeline
     created_at: str = ""
     updated_at: str = ""
 

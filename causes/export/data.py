@@ -136,6 +136,7 @@ def project_dict(doc: ProjectDocument, include_images: bool = True) -> dict[str,
             "show_legend": p.show_legend, "legend_position": p.legend_position,
             "show_status": p.show_status, "event_gap_hours": p.event_gap_hours,
             "event_max_width": p.event_max_width,
+            "event_time_zone": p.event_time_zone, "show_now": p.show_now,
             "created_at": p.created_at, "updated_at": p.updated_at,
         },
         "levels": [{"id": lv.id, "name": lv.name, "color": lv.color,
@@ -247,8 +248,9 @@ def event_rows(doc: ProjectDocument, event_ids: list[int] | None = None) -> list
     def who(uid: int | None) -> str:
         return users[uid].display_name if uid in users else ""
 
+    zone = doc.project.event_time_zone
     ids = list(doc.events) if event_ids is None else [e for e in event_ids if e in doc.events]
-    return [[str(e.id), event_time(e.happened_at), doc.event_category(e.id).name, e.title,
+    return [[str(e.id), event_time(e.happened_at, zone), doc.event_category(e.id).name, e.title,
              e.description, "yes" if doc.is_event_upcoming(e.id) else "no",
              local_time(e.created_at), who(e.created_by), local_time(e.updated_at),
              who(e.updated_by)] for e in (doc.events[i] for i in ids)]
@@ -256,4 +258,8 @@ def event_rows(doc: ProjectDocument, event_ids: list[int] | None = None) -> list
 
 def write_events_csv(doc: ProjectDocument, path: str | Path,
                      event_ids: list[int] | None = None) -> None:
-    _write_csv(path, EVENT_CSV_COLUMNS, event_rows(doc, event_ids))
+    from causes.event_time import zone_label
+
+    zone = zone_label(doc.project.event_time_zone)
+    columns = [f"When ({zone})" if zone and c == "When" else c for c in EVENT_CSV_COLUMNS]
+    _write_csv(path, columns, event_rows(doc, event_ids))

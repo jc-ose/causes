@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from causes import activity, theme
 from causes.document import ProjectDocument
-from causes.event_time import event_time
+from causes.event_time import named_event_time
 from causes.markdown_render import summary_line
 from causes.models.bone_tree_model import local_time
 from causes.views.events import event_label_fn
@@ -150,7 +150,7 @@ class ActivityDialog(QDialog):
         if "event" in kinds:
             for e in doc.events.values():
                 category = doc.event_category(e.id)
-                when = event_time(e.happened_at)
+                when = named_event_time(e.happened_at, doc.project.event_time_zone)
                 out.append(Row(
                     e.happened_at, "event", ("event", e.id), when, "",
                     f"{category.name}: {e.title}"

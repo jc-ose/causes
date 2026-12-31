@@ -178,7 +178,7 @@ def test_old_files_fill_the_window(tmp_path, version, qapp):
     path = tmp_path / f"v{version}.fishy"
     shutil.copy(DATA / path.name, path)
     doc = ProjectDocument.open(path)
-    assert db.schema_version(doc.repo.conn) == db.latest_version() == 7
+    assert db.schema_version(doc.repo.conn) == db.latest_version()
     assert doc.project.event_max_width == 0
     doc.close()
 

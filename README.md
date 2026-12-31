@@ -32,7 +32,8 @@ keep the old name.
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
 - **Event diagram: done.** Flags show long titles in full, a maximum width saved with the project,
-  and export and copy of the event diagram. Files upgrade to schema v7.
+  and export and copy of the event diagram; a time zone for events, and a now line that can be hidden.
+  Files upgrade to schema v8.
 - **Bulk add: done.** Paste or type a list of causes, tasks or events. No change to the file format.
 - **December 2026 upgrade, phase 7: done.** Activity replaces the evidence timeline: evidence, changes
   and events in one list. Enter closes the task window.
@@ -201,7 +202,7 @@ the table: its description, and the entries that mention it. Double-click one of
 Causes. **Pop out** moves events to their own window, to see them beside the causes; **Put back** returns
 them.
 
-Each event has a title, one exact date and time (local, to the minute), a category and an
+Each event has a title, one exact date and time (to the minute, in the project's time zone), a category and an
 optional Markdown description. **+ Event** adds one; double-click or Enter edits it, Delete
 deletes it, and right-click also changes its category. Every change can be undone. Events whose
 time hasn't come yet are in italics and marked *(upcoming)*. Search and the category box narrow the
@@ -219,7 +220,10 @@ The timeline and the table share the selection, the search and the category filt
   number of your own. It's saved with the project and is also the width of exported pictures
   (1200 px for *Fill window*). You can still zoom in past it.
 - Long titles wrap, and their flags grow taller.
-- Upcoming events have hollow markers, on a dashed line to the right of *now*.
+- **Time zone** is the clock that event times are typed and shown in: this computer's, UTC or any other. It's
+  saved with the project. If there are events already, changing it asks whether to *keep the times* (14:00
+  stays 14:00, for events that were typed in the new zone) or *convert* them (the same moment).
+- Upcoming events have hollow markers, on a dashed line to the right of *now*. **Now line** hides the line.
 
 Categories (names, colors, order and the default) are edited on the **Event categories** tab of
 **Definitions**. Events belong to the investigation as a whole: they connect to causes only
@@ -307,7 +311,8 @@ causes/
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
                        #   004_task_icons.sql (v4), 005_events.sql (v5),
-                       #   006_event_gap.sql (v6), 007_event_width.sql (v7)
+                       #   006_event_gap.sql (v6), 007_event_width.sql (v7),
+                       #   008_event_zone.sql (v8)
     db.py              # connect, migrate (with backup), integrity checks
     repository.py      # the only code that touches SQL; transactions, stamps, history
   document.py          # ProjectDocument: the single mutation path; undo commands
@@ -335,7 +340,7 @@ causes/
     event_art.py       # draws the event timeline, on screen and in exports
     events.py          # events panel, editor, picker, pop-out window
   markdown_render.py   # Markdown -> HTML (tables, task lists, Pygments, links); no Qt
-  event_time.py        # event times: local <-> UTC
+  event_time.py        # event times: the project's time zone <-> UTC
   evidence_offer.py    # pre-filled entries for level changes and closed tasks; no Qt
   task_icons.py        # the icons a task state can use; no Qt
   resources/           # the icon files, with their sources and licenses in CREDITS.md

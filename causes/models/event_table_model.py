@@ -16,7 +16,7 @@ from PySide6.QtGui import QFont
 
 from causes import theme
 from causes.document import ProjectDocument
-from causes.event_time import event_time
+from causes.event_time import event_time, zone_label
 from causes.markdown_render import summary_line
 
 Index = QModelIndex | QPersistentModelIndex
@@ -69,6 +69,9 @@ class EventTableModel(QAbstractTableModel):
     def headerData(self, section: int, orientation: Qt.Orientation,
                    role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+            zone = zone_label(self.doc.project.event_time_zone)
+            if zone and section == EventCol.WHEN:
+                return f"When ({zone})"
             return HEADERS[EventCol(section)]
         return None
 
@@ -85,7 +88,8 @@ class EventTableModel(QAbstractTableModel):
             return event.id
         if role == Qt.ItemDataRole.DisplayRole:
             if col is EventCol.WHEN:
-                return event_time(event.happened_at) + ("  (upcoming)" if upcoming else "")
+                zone = self.doc.project.event_time_zone
+                return event_time(event.happened_at, zone) + ("  (upcoming)" if upcoming else "")
             if col is EventCol.CATEGORY:
                 return category.name
             if col is EventCol.TITLE:

@@ -56,6 +56,7 @@ from causes.domain.tasks import (
     toggle_target,
 )
 from causes.domain.tasks import task_groups as _task_groups
+from causes.event_time import seconds, to_local, to_utc
 from causes.evidence_offer import EvidenceOffer, level_offer, task_offer
 from causes.layout import LayoutNode
 from causes.markdown_render import event_ids, task_ids
@@ -298,7 +299,8 @@ class ProjectDocument(QObject):
                   "legend_position": "Move legend", "show_status": "Toggle status dots",
                   "style_preset": "Change style", "problem_statement": "Edit problem statement",
                   "event_gap_hours": "Change timeline gaps",
-                  "event_max_width": "Change timeline width"}
+                  "event_max_width": "Change timeline width",
+                  "show_now": "Toggle the now line"}
         label = next((labels[k] for k in fields if k in labels), "Edit project")
         return self._run(label, do, undo)
 
@@ -1071,6 +1073,39 @@ class ProjectDocument(QObject):
             self._after_events()
 
         return self._run(text, do, undo)
+
+    def times_kept_in(self, zone: str) -> dict[int, str]:
+        """Event id → its time if what the clock shows now were read in `zone` instead.
+        Only the events that this would move."""
+        now = self.project.event_time_zone
+        moved = {e.id: to_utc(to_local(e.happened_at, now), zone) for e in self.events.values()}
+        return {i: t for i, t in moved.items() if seconds(t) != seconds(
+            to_utc(to_local(self.events[i].happened_at, now), now))}
+
+    def set_event_time_zone(self, zone: str, keep_typed: bool = False) -> bool:
+        """Type and show event times in `zone`. The events stay at the same moments, or with
+        `keep_typed` they keep what the clock shows (14:00 stays 14:00, now in `zone`)."""
+        state: dict[str, Any] = {}
+
+        def write(project: dict[str, Any], times: dict[int, str]) -> dict[int, str]:
+            before = {i: self.events[i].happened_at for i in times}
+            with self.repo.tx():
+                state["project"] = self.repo.update_project(**project)
+                for i, when in times.items():
+                    self.repo.update_event(i, happened_at=when)
+            self._reload_events()
+            self._after_project()
+            self.eventsChanged.emit()
+            return before
+
+        def do() -> None:
+            state["times"] = write({"event_time_zone": zone},
+                                   self.times_kept_in(zone) if keep_typed else {})
+
+        def undo() -> None:
+            write(state["project"], state["times"])
+
+        return self._run("Change event time zone", do, undo)
 
     def delete_event(self, event_id: int) -> bool:
         state: dict[str, Any] = {}

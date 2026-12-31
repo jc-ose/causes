@@ -15,7 +15,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QTextLay
 
 from causes import theme
 from causes.document import ProjectDocument
-from causes.event_time import event_time, from_wall, seconds, to_wall
+from causes.event_time import event_time, from_wall, seconds, to_wall, zone_label
 from causes.layout.event_timeline import (
     LABEL_HEIGHT,
     EventBox,
@@ -99,10 +99,11 @@ class EventArt:
         self.detail_font.setPointSizeF(max(7.0, font.pointSizeF() - 1))
         self.upcoming_font = QFont(self.title_font)
         self.upcoming_font.setItalic(True)
+        self.zone = doc.project.event_time_zone if doc else ""
         for i in event_ids:
             event, category = doc.events[i], doc.event_category(i)
             upcoming = doc.is_event_upcoming(i)
-            detail = f"{event_time(event.happened_at)} · {category.name}"
+            detail = f"{event_time(event.happened_at, self.zone)} · {category.name}"
             tip = [event.title, detail + " · upcoming" * upcoming,
                    summary_line(event.description)]
             tip = "<br>".join(html.escape(part) for part in tip if part)
@@ -115,8 +116,9 @@ class EventArt:
                 i, seconds(event.happened_at),
                 min(max(a.width(), b.width()) + 2 * PAD, FLAG_MAX),
                 max(a.height() + b.height() + 4, LABEL_HEIGHT)))
-        any_upcoming = any(f.upcoming for f in self.flags.values())
-        self.now = seconds(doc.now()) if any_upcoming else None
+        self.any_upcoming = any(f.upcoming for f in self.flags.values())
+        self.now = (seconds(doc.now()) if self.any_upcoming and doc.project.show_now
+                    else None)
 
     def place(self, gap: float | None, scale: float, width: float) -> None:
         """`width`: what the timeline would fit in, which says how wide breaks are."""
@@ -134,7 +136,9 @@ class EventArt:
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         line = self.line
         plot = QRect(0, 0, area.width(), area.height() - RULER)
-        marks = ticks(line, -o.x(), -o.x() + area.width(), to_wall, from_wall)
+        marks = ticks(line, -o.x(), -o.x() + area.width(),
+                      lambda secs: to_wall(secs, self.zone),
+                      lambda wall: from_wall(wall, self.zone))
         if clip:
             p.setClipRect(plot)
         p.setPen(QPen(QColor(t.border), 1))
@@ -228,3 +232,13 @@ class EventArt:
             p.fillRect(box, QColor(t.accent))
             p.setPen(QColor("#ffffff"))
             p.drawText(box, center, "now")
+        if self.zone:  # last, at the right: over any date that has scrolled there
+            fm = QFontMetricsF(self.detail_font)
+            name = fm.elidedText(zone_label(self.zone), Qt.TextElideMode.ElideRight, 140)
+            width = max(fm.horizontalAdvance(name), fm.horizontalAdvance("Times in")) + 16
+            left = area.width() - width
+            p.fillRect(QRectF(left, strip.top() + 1, width, RULER - 1), QColor(t.alt_base))
+            p.setPen(QColor(t.muted))
+            for dy, text in ((2, "Times in"), (17, name)):
+                p.drawText(QRectF(left, strip.top() + dy, width - 8, 15),
+                           Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)

@@ -1,6 +1,6 @@
 # App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram (v0.23)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram (v0.24)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -19,7 +19,8 @@
 > v0.21 records bulk add (§4.11, §1.2, Q12, Q26);
 > v0.22 records the name Causes, before that fishy (FR-7.1, §10.1, Q27);
 > v0.23 records the event diagram's flags, width and export (FR-8.7, FR-10.8, FR-10.11, FR-10.13, UI-1, UI-2,
-> §10.1 schema v7).
+> §10.1 schema v7);
+> v0.24 records the event time zone and now line (FR-6.2, FR-10.2, FR-10.10, FR-10.14, FR-11.4, §10.1 schema v8).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -155,7 +156,7 @@ The app provides two primary interfaces that always stay in sync:
 
 ### 4.6 Tracking and timestamps
 - **FR-6.1** All entities (project, bone, level, status, log entry, attachment, task, event) carry `created_at` and `updated_at`.
-- **FR-6.2** Timestamps are stored in UTC (ISO-8601) and displayed in local time.
+- **FR-6.2** Timestamps are stored in UTC (ISO-8601) and displayed in local time. Event times are the exception (FR-10.14).
 - **FR-6.3** An append-only `history` table records major actions (create, update, delete, move, level change) with timestamp, entity, and before/after values. This powers the audit trail and can power undo across sessions later. Rows also record whether they came from an edit, an undo or a redo (unknown for rows from before schema v4).
 - **FR-6.4 User identity stamps.** All entities also carry `created_by` and `updated_by`, and each `history` row records who made the change. Log entries show their author and, if different, the last editor.
 - **FR-6.5** The current user's display name comes from Settings. On first run it defaults to the Windows account name (`getpass.getuser()`), and can be changed. No login or authentication: the identity is a label, not a security control.
@@ -230,7 +231,7 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **FR-10.1** An event is its own record with a stable id (never reused): title, date and time and
   category (all required), a Markdown description (optional, no images), and timestamp and user
   stamps. Every edit is undoable.
-- **FR-10.2** The time is one exact local date and time, to the minute, past or future. There are no
+- **FR-10.2** The time is one exact date and time, to the minute, in the project's time zone (FR-10.14), past or future. There are no
   durations, date-only or approximate times. Editing other fields never changes the stored time.
   A time that the clocks skip in spring becomes the one an hour later.
 - **FR-10.3** Event categories are configurable in Definitions (tab *Event categories*): name, color,
@@ -255,7 +256,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   with its length. The threshold is saved per project and undoable: never, 1 hour, 6 hours, 1 day,
   3 days, 1 week (default) or 1 month (30 days).
 - **FR-10.10** Upcoming events have hollow markers, on a dashed line to the right of a *now* marker. The
-  marker shows only when there are upcoming events, and moves with the clock.
+  marker shows only when there are upcoming events, and moves with the clock. A *Now line* checkbox, saved
+  per project, hides it; upcoming events stay marked.
 - **FR-10.11** The wheel zooms time around the pointer without changing the text size, dragging pans, and
   Fit shows everything. Date ticks adapt to the zoom, from years to minutes. Click selects,
   double-click edits, and the arrow keys, Enter and Delete work too. The timeline follows the
@@ -267,6 +269,10 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   1600 px, or a number from 400 to 10,000. A narrower timeline is centered, and zooming in still works. Saved
   per project and undoable, and the width of exports too (1200 px for *Fill window*). Breaks get narrower
   to fit; with a great many of them the timeline can still be wider.
+- **FR-10.14 Time zone.** Event times are typed and shown in one time zone per project: this computer's
+  (default), UTC or any other, on the timeline, in the table, the event window, bulk add, evidence links, Activity
+  and exports, which name it. Changing it asks whether events already entered keep the times shown or are
+  converted (the same moment), unless that makes no difference. It is one undo step.
 
 ### 4.11 Bulk add
 
@@ -282,7 +288,7 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **FR-11.4 Events.** `date: title` or `date time: title`, in one category for the list. Dates can be
   year-first, all numbers, or with an English month name, and must have a year. The order of dates
   like 03/04/2026 starts as Windows has it and can be changed. With no time, an event is at
-  00:00 (FR-10.2). Log times with `Z` or an offset are converted to local time.
+  00:00 (FR-10.2). Times with `Z` or an offset are converted to the project's time zone; others are read in it.
 - **FR-11.5** A line that can't be read is listed with the reason, and nothing can be added until it is
   fixed or removed. Blank lines, empty bullets and lines made only of dashes are skipped.
 
@@ -540,6 +546,9 @@ above in these deliberate ways:
 - **Event diagram (2026-12-31, schema v7):** `007_event_width.sql` adds `project.event_max_width` (0 = fill
   the window). `views/event_art.py` draws the timeline for the screen and for exports; `export/events.py`
   puts it in a `QGraphicsScene`, so the PNG, SVG, PDF and clipboard code is shared with the fishbone.
+- **Event time zone (2026-12-31, schema v8):** `008_event_zone.sql` adds `project.event_time_zone` (an IANA name,
+  empty = this computer's) and `project.show_now`. Events are still stored in UTC; `event_time.py` takes the zone. A
+  zone the computer doesn't know is read as UTC, and labeled so.
 - **Modes (2026-12 phase 6):** the main window's center is a `QStackedWidget` of a causes page and
   `EventsPanel`, which moves whole into `EventsWindow` when popped out. Shortcuts shared by both modes
   belong to the main window, because Qt ignores those of a hidden toolbar.

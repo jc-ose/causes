@@ -21,7 +21,7 @@ class Line:
     title: str = ""
     depth: int = 0  # causes: 0 goes directly under the chosen parent
     done: bool = False  # tasks
-    when: datetime | None = None  # events: a local clock time, or UTC if `utc`
+    when: datetime | None = None  # events: a time on the project's clock, or UTC if `utc`
     utc: bool = False
     timed: bool = True  # events: whether a time was given
     error: str | None = None
