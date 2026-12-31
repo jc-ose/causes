@@ -295,8 +295,9 @@ class ProjectDocument(QObject):
             self.repo.update_project(**state["old"])
             self._after_project()
 
-        labels = {"level_rollup": "Change level roll-up", "show_legend": "Toggle legend",
-                  "legend_position": "Move legend", "show_status": "Toggle status dots",
+        labels = {"name": "Rename project", "level_rollup": "Change level roll-up",
+                  "show_legend": "Toggle legend", "legend_position": "Move legend",
+                  "show_status": "Toggle status dots",
                   "style_preset": "Change style", "problem_statement": "Edit problem statement",
                   "event_gap_hours": "Change timeline gaps",
                   "event_max_width": "Change timeline width",

@@ -233,8 +233,11 @@ through the entries that link to them.
 
 ### Levels, statuses and the legend
 
-- **Definitions** (top toolbar) edits names, colors, definitions, order and
-  defaults. Level order is severity (top = most severe), which drives roll-up. Deleting a
+- **Definitions** (top toolbar) starts with the **Project** tab: the project's title (what the window,
+  reports, exports and suggested file names use; the file itself keeps its name), the problem statement,
+  and the diagram and event settings saved with the project. Those are also on the toolbars and the
+  timeline, and both stay in step.
+- Its other tabs edit names, colors, definitions, order and defaults. Level order is severity (top = most severe), which drives roll-up. Deleting a
   level or status that's in use asks where to move its causes. Each status has a fixed
   meaning (not started / active / blocked / review / done) used for progress summaries.
   "Use these levels for new projects" saves your level set as the starting point for new
@@ -343,7 +346,8 @@ causes/
     diagram_view.py    # QGraphicsScene/View renderer: zoom, pan, select, export
     bone_tree_view.py  # tree-grid: keyboard map, level/status dropdown delegates
     details_panel.py   # selected bone: title, level + pin, status, description, stamps
-    choices_dialog.py  # Definitions: levels, statuses, task states, event categories
+    choices_dialog.py  # Definitions: project, levels, statuses, task states, event categories
+    project_tab.py     # the Project tab of Definitions: title, problem, display settings
     legend.py          # diagram legend (levels + definitions, status key)
     evidence.py        # evidence log cards, entry editor, image viewer
     activity.py        # the Activity window
@@ -380,7 +384,7 @@ causes/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 698 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 708 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

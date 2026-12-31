@@ -26,6 +26,10 @@ ROW_GAP = 8.0
 GAP_TO_DIAGRAM = 28.0
 MUTED = QColor("#607d8b")
 
+# As stored in the project, and what to call it.
+LEGEND_POSITIONS = (("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
+                    ("right", "Right side"))
+
 
 @dataclass(frozen=True)
 class LegendEntry:

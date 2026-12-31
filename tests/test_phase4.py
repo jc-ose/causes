@@ -398,7 +398,7 @@ def test_event_categories_are_edited_in_definitions(doc, qtbot, monkeypatch):
     dlg = ChoicesDialog(doc)
     qtbot.addWidget(dlg)
     tab = dlg.event_categories_tab
-    assert dlg.tabs.tabText(3) == "Event categories" and not hasattr(tab, "role")
+    assert dlg.tabs.tabText(4) == "Event categories" and not hasattr(tab, "role")
     a = doc.add_event("a", T1, category(doc, "Incident"))
     tab.reload()
     assert tab.usage.text() == "Used by 1 event"

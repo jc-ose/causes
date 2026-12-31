@@ -52,6 +52,7 @@ from causes.views.details_panel import DetailsPanel
 from causes.views.diagram_view import DiagramScene, DiagramView, qt_measure
 from causes.views.events import EventsPanel, EventsWindow
 from causes.views.filter_panel import FilterPanel
+from causes.views.legend import LEGEND_POSITIONS
 from causes.views.settings_dialog import (
     SettingsDialog,
     display_name,
@@ -253,8 +254,8 @@ class MainWindow(QMainWindow):
         bar.addWidget(self.mode_switch)
         bar.addSeparator()
         self.choices_act = self._act("Definitions", self.edit_choices,
-                                     tip="Edit levels, statuses, task states and event "
-                                         "categories: names, colors and order")
+                                     tip="Edit the project's title and settings, and its levels, "
+                                         "statuses, task states and event categories")
         bar.addAction(self.choices_act)
         self.activity_act = self._act("Activity", self.show_activity, "Ctrl+T",
                                       tip="Evidence, changes and events, by date")
@@ -357,8 +358,7 @@ class MainWindow(QMainWindow):
                                     tip="Show the legend on the diagram and in exports")
         bar.addAction(self.legend_act)
         self.legend_pos = no_wheel(QComboBox())
-        for key, label in (("bottom-left", "Bottom left"), ("bottom-right", "Bottom right"),
-                           ("right", "Right side")):
+        for key, label in LEGEND_POSITIONS:
             self.legend_pos.addItem(label, key)
         self.legend_pos.setToolTip("Legend position")
         self.legend_pos.activated.connect(self._legend_moved)
