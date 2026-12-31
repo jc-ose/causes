@@ -60,6 +60,7 @@ from causes.views.settings_dialog import (
     new_project_template,
     task_rollup_enabled,
 )
+from causes.views.splash import Splash, app_icon, use_own_taskbar_button
 from causes.views.switch import Switch
 from causes.views.wheel_guard import no_wheel
 
@@ -1478,6 +1479,11 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication(argv)
     app.setApplicationName("Causes")
     app.setStyle("Fusion")
+    use_own_taskbar_button()
+    app.setWindowIcon(app_icon())
+    splash = Splash()
+    splash.show()
+    app.processEvents()  # draw it now: loading keeps the event loop waiting
     settings = app_settings()
     theme.install(app, settings)  # before any window, so nothing flashes in the wrong colors
     win = MainWindow(settings)
@@ -1488,6 +1494,7 @@ def main(argv: list[str] | None = None) -> int:
         last = win.settings.value("last_project")
         if last and Path(last).exists():
             win.open_project(last)
+    splash.loaded()
     return app.exec()
 
 

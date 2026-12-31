@@ -1,6 +1,6 @@
 # App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.27)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.28)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -23,7 +23,8 @@
 > v0.24 records the event time zone and now line (FR-6.2, FR-10.2, FR-10.10, FR-10.14, FR-11.4, §10.1 schema v8);
 > v0.25 records the full report (FR-8.8, §1.2, §10.1, Q11);
 > v0.26 records the choice of date for events in its recent activity (FR-8.8);
-> v0.27 records the Project tab in Definitions (UI-9).
+> v0.27 records the Project tab in Definitions (UI-9);
+> v0.28 records the logo (UI-10).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -338,6 +339,9 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   settings (time zone, gap breaks, max width, now line), with the date it was created. The same settings stay on the
   toolbars and the timeline, and the two always agree. The title can't be blank, renaming can be undone, and the
   project file keeps its own name.
+- **UI-10 Logo.** A splash screen shows the logo while the app starts: until it has loaded, and at least 1.2 s. It
+  takes no keyboard focus, never delays the main window, closes on a click, and gives way to any message. The
+  logo's tail is the icon of the windows and the taskbar button, because the whole logo can't be read that small.
 
 ## 6. Non-Functional Requirements
 
