@@ -31,6 +31,8 @@ keep the old name.
   their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **Full report: done.** The whole investigation as a web page or PDF, for people who don't have
+  Causes, with a choice of sections and detail. No change to the file format.
 - **Event diagram: done.** Flags show long titles in full, a maximum width saved with the project,
   and export and copy of the event diagram; a time zone for events, and a now line that can be hidden.
   Files upgrade to schema v8.
@@ -54,7 +56,7 @@ keep the old name.
   `docs/2026-12_planning/2026-12-implementation-plan.md`.
 
 All v1 milestones are complete. Next candidates (see requirements §1.2): packaging as an
-installer, a full investigation report, status roll-up rules.
+installer, status roll-up rules.
 
 ## Setup
 
@@ -266,6 +268,20 @@ has the rest. Suggested names start with today's date, e.g. `2026-12-22_Pump fai
   popped out, their window has an **Image** menu for this.
 - **Copy diagram image** (Ctrl+Shift+C) copies a 2× image with the last-used title options,
   ready to paste into email, Word or PowerPoint.
+- **Full report…** (in the menu beside **Export**) writes the whole investigation for reviewers and
+  management: a summary, recent activity, the fishbone, progress per bone with the evidence log, open and closed
+  tasks, and the events with their timeline.
+  - *HTML* is one file with everything in it, and links between causes, tasks and events. *PDF* has
+    numbered pages, with the diagrams on pages of their own. Choose either or both.
+  - *Recent activity* lists what's new, newest first: causes added, evidence written or updated, level,
+    status and task changes, and events. Choose this week, the last 7 days, this month, the last 30
+    days or the full history. Events count from when they were recorded, unlike in **Activity**, so
+    one from last month that was entered today is new.
+  - Leave out any section, and choose the evidence in full, titles only or none, with or without
+    images, ruled-out causes and causes with no evidence. Those last choices affect *Progress per
+    bone* only: the fishbone and the task lists are always complete, and the report says how many
+    bones were left out.
+  - Like the other exports it ignores the filter and collapsed bones. Choices are remembered.
 - **Export outline / Copy outline:** the bones as a tab-indented bulleted list with each
   one's level and status, for pasting into reports.
 - **Export tasks (CSV) / Export events (CSV):** one row each, for a spreadsheet. The **Export CSV…**
@@ -307,7 +323,7 @@ causes/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
   bulk_add.py          # typed or pasted lists -> causes, tasks, events; no Qt
-  activity.py          # history rows -> changes still in effect; no Qt
+  activity.py          # history rows -> changes still in effect, and their wording; no Qt
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
                        #   004_task_icons.sql (v4), 005_events.sql (v5),
@@ -351,15 +367,19 @@ causes/
   export/
     diagram.py         # off-screen export scene, title block, PNG/SVG/PDF/clipboard rendering
     data.py            # outline text, project JSON, tasks and events CSV
+    report.py          # full report: what goes in it, shared by both formats
+    report_html.py     # full report as one HTML file
+    report_pdf.py      # full report as a paged PDF
     naming.py          # suggested file names
   views/export_dialog.py  # export dialog with live preview
+  views/report_dialog.py  # full report window
   views/filter_panel.py   # filter drop-down
   views/settings_dialog.py  # Settings (UI-8)
   views/wheel_guard.py    # keeps the scroll wheel from changing fields
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 602 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 696 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

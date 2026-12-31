@@ -1,6 +1,6 @@
 # App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram (v0.24)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.25)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -20,7 +20,8 @@
 > v0.22 records the name Causes, before that fishy (FR-7.1, §10.1, Q27);
 > v0.23 records the event diagram's flags, width and export (FR-8.7, FR-10.8, FR-10.11, FR-10.13, UI-1, UI-2,
 > §10.1 schema v7);
-> v0.24 records the event time zone and now line (FR-6.2, FR-10.2, FR-10.10, FR-10.14, FR-11.4, §10.1 schema v8).
+> v0.24 records the event time zone and now line (FR-6.2, FR-10.2, FR-10.10, FR-10.14, FR-11.4, §10.1 schema v8);
+> v0.25 records the full report (FR-8.8, §1.2, §10.1, Q11).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -38,13 +39,13 @@ diagram generated and up to date automatically.
 - An auto-laid-out fishbone diagram with a legend, click-to-navigate and style presets.
 - Configurable cause levels (classification, color, definition) and investigation statuses (progress tracking).
 - A project file in SQLite that is always in sync with the app (no "unsaved changes").
-- Export of the diagram to PNG, SVG and PDF.
+- Export of the diagram to PNG, SVG and PDF, and of the whole investigation as a report.
 
 ### 1.2 Out of scope (v1) — candidates for later
 - Multi-user or real-time collaboration and network sync.
 - Other RCA methods (5-Whys, fault tree). The data model should not rule them out.
 - Free-form manual positioning of bones on the diagram (layout is always automatic).
-- Report generation beyond diagram export (e.g., a full investigation report PDF). **Planned as a future focus**; the JSON export (FR-8.5) and the data model should make it straightforward.
+- Report templates, logos and a Word version of the full report (FR-8.8).
 - Importing files from other tools (Excel, Visio, Minitab), and CSV. Lists can be pasted as text (§4.11).
 - Release-tested support for macOS/Linux.
 - Cloud storage, accounts, permissions.
@@ -181,6 +182,21 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-8.7** *Export…* and *Copy diagram image* follow the mode. In Events they give the event diagram: the
   whole timeline whatever the zoom, only the events that match the filter, always light, with a category
   key and the optional title block. The popped-out Events window has an *Image* menu for the same.
+- **FR-8.8 Full report.** The investigation as one HTML file, a PDF or both, for readers without Causes:
+  title, problem statement, date, author and contents; a summary (counts, causes at the most severe level,
+  progress by category); recent activity; the fishbone, fully expanded, with its legend; progress per bone (level, status,
+  description, linked tasks, evidence log with images); open tasks; closed tasks; and events (timeline and table).
+  - Options, remembered per computer: each section, the period of the activity, author, date, evidence (full, titles or none), images,
+    ruled-out causes, causes with no evidence, and PDF page size. Evidence, images and
+    the two choices of causes apply to *Progress per bone* only, which says how many bones were left out.
+    A bone stays if anything under it does.
+  - *Recent activity* is a count and a list, newest first, of causes added or deleted, evidence written or
+    updated, level, status and task changes, and events, for this week (from the first weekday set in Windows),
+    the last 7 days, this month, the last 30 days or the full history. Events count from when they were recorded,
+    unlike in Activity (FR-5.6), because the section is about what's new. Undone changes are left out.
+  - It leaves out record ids, who created or edited what, and whether a level is rolled up or pinned. It
+    ignores the filter, collapse state and theme.
+  - The HTML embeds its pictures, runs no scripts and loads nothing. In the PDF, diagrams get pages of their own.
 - *(Done in milestone 6.)* Also: the outline can be copied straight to the clipboard; the JSON includes images as base64 (optional) and computed numbers and rolled-up levels; legend and status-dot defaults come from the project, other export choices are remembered app-wide.
 
 ### 4.9 Tasks
@@ -546,6 +562,10 @@ above in these deliberate ways:
 - **Event diagram (2026-12-31, schema v7):** `007_event_width.sql` adds `project.event_max_width` (0 = fill
   the window). `views/event_art.py` draws the timeline for the screen and for exports; `export/events.py`
   puts it in a `QGraphicsScene`, so the PNG, SVG, PDF and clipboard code is shared with the fishbone.
+- **Full report (2026-12-31):** `export/report.py` builds sections of simple HTML that `report_html.py` and
+  `report_pdf.py` share. The PDF is laid out by `QTextDocument`, which already renders evidence, so there's no
+  new dependency. It has no keep-with-next, so headings that would end a page are moved by hand. Its activity
+  section and the Activity window share the reading and wording of changes (`causes/activity.py`).
 - **Event time zone (2026-12-31, schema v8):** `008_event_zone.sql` adds `project.event_time_zone` (an IANA name,
   empty = this computer's) and `project.show_now`. Events are still stored in UTC; `event_time.py` takes the zone. A
   zone the computer doesn't know is read as UTC, and labeled so.
@@ -576,7 +596,7 @@ above in these deliberate ways:
 | Q8 | Platforms? | Windows only for now. Cross-platform isn't ruled out, but gets only what Python/Qt provide (NFR-1). |
 | Q9 | Strict Material Design? | No. Simple theming for a modern look; Qt Widgets chosen (UI-1, §8.2). |
 | Q10 | Embedded or linked images? | Embedded in the project file (FR-7.3). |
-| Q11 | Printable investigation report? | Valuable, but a future focus; out of scope for v1 (§1.2). |
+| Q11 | Printable investigation report? | Yes, as HTML and PDF, written for reviewers and management (FR-8.8). Out of scope for v1, added in 2026-12. |
 | Q12 | Import from other tools? | No file import in v1 (§1.2). Lists can be pasted as text (§4.11). |
 | Q13 | Manual order for log entries? | Included, with a toggle between manual order and date order (FR-5.1a). |
 | Q14 | Do categories have an evidence log? | No. Categories have a title and description only (FR-1a.4). |

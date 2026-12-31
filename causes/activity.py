@@ -13,8 +13,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 LEVEL, STATUS, TASK = "level", "status", "task"
+CAUSE, EVIDENCE = "cause", "evidence"  # shown by the full report, not by the Activity window
 CHOICES = {"level": LEVEL, "status": STATUS, "task_state": TASK}  # table → kind
 ENTITIES = ("bone", "task", *CHOICES)
+REPORT_ENTITIES = (*ENTITIES, "log_entry")
 _TASK_FIELDS = {"title", "state_id", "assignee", "due_date", "critical"}
 
 
@@ -23,7 +25,7 @@ class Change:
     id: int  # of the history row
     at: str
     user_id: int | None
-    entity: str  # "bone", "task" or a key of `CHOICES`
+    entity: str  # "bone", "task", "log_entry" or a key of `CHOICES`
     entity_id: int
     action: str
     before: dict[str, Any]
@@ -38,6 +40,11 @@ class Change:
             shown = self.action in ("create", "delete") or (
                 self.action == "update" and _TASK_FIELDS & self.changed)
             return [TASK] if shown else []
+        if self.entity == "log_entry":  # new entries are read from the project itself
+            return [EVIDENCE] if self.action == "update" else []
+        if self.action == "delete" or (  # new categories mostly come from a template
+                self.action == "create" and self.after.get("parent_id") is not None):
+            return [CAUSE]
         if self.action not in ("update", "move"):  # a move can turn a cause into a category
             return []
         return [kind for kind, keys in ((LEVEL, {"level_id", "level_pinned"}),
@@ -111,3 +118,64 @@ def _key(c: Change) -> tuple:
         return c.entity, c.entity_id, *sorted(c.after)
     return c.entity, c.entity_id, "exists" if c.action in ("create", "delete", "restore") \
         else c.action
+
+
+@dataclass
+class Wording:
+    """Changes in words, for the Activity window and the full report."""
+
+    choices: dict[str, dict[int, Any]]  # table → id → level, status or task state, as now
+    deleted: dict[tuple[str, int], list[tuple[int, dict[str, Any]]]]  # `deleted_choices()`
+
+    def choice(self, table: str, choice_id: int | None, c: Change) -> tuple[str, str | None]:
+        """Name and color of a level, status or task state mentioned by a change: as it is
+        now, or as it was when deleted."""
+        if choice_id is None:
+            return "none", None
+        for row_id, values in self.deleted.get((table, choice_id), []):
+            if row_id >= c.id:
+                return values["name"], values["color"]
+        current = self.choices[table].get(choice_id)
+        return (current.name, current.color) if current else ("?", None)
+
+    def arrow(self, table: str, c: Change, key: str) -> str:
+        return (f"{self.choice(table, c.before.get(key), c)[0]} → "
+                f"{self.choice(table, c.after.get(key), c)[0]}")
+
+    def level(self, c: Change) -> str:
+        if "level_pinned" in c.changed and c.action == "update":
+            if not c.after["level_pinned"]:
+                return "Unpinned"
+            level = c.after.get("level_id")
+            return f"Pinned at {self.choice('level', level, c)[0]}" if level else "Pinned"
+        return self.arrow("level", c, "level_id") + _became(c)
+
+    def status(self, c: Change) -> str:
+        return self.arrow("status", c, "status_id") + _became(c)
+
+    def task(self, c: Change) -> str:
+        if c.action in ("create", "delete"):
+            return "created" if c.action == "create" else "deleted"
+        parts, changed = [], c.changed
+        if "state_id" in changed:
+            parts.append(self.arrow("task_state", c, "state_id"))
+        for key, noun in (("assignee", "assignee"), ("due_date", "due")):
+            if key in changed:
+                parts.append(f"{noun} {c.before.get(key) or 'none'} → {c.after[key] or 'none'}")
+        if "critical" in changed:
+            parts.append("marked critical" if c.after["critical"] else "no longer critical")
+        if "title" in changed:
+            parts.append(f"renamed from “{c.before.get('title', '?')}”")
+        return "; ".join(parts)
+
+    def deleted_choice(self, c: Change) -> str:
+        noun = {"level": "Level", "status": "Status", "task_state": "Task state"}[c.entity]
+        to, _color = self.choice(c.entity, c.after.get("reassigned_to"), c)
+        return (f"{noun} “{c.before.get('name', '?')}” deleted; "
+                f"anything using it moved to “{to}”")
+
+
+def _became(c: Change) -> str:
+    if c.action != "move":
+        return ""
+    return " (became a category)" if c.after.get("status_id") is None else " (became a cause)"
