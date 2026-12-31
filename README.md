@@ -275,8 +275,9 @@ has the rest. Suggested names start with today's date, e.g. `2026-12-22_Pump fai
     numbered pages, with the diagrams on pages of their own. Choose either or both.
   - *Recent activity* lists what's new, newest first: causes added, evidence written or updated, level,
     status and task changes, and events. Choose this week, the last 7 days, this month, the last 30
-    days or the full history. Events count from when they were recorded, unlike in **Activity**, so
-    one from last month that was entered today is new.
+    days or the full history. Under *Other Options*, choose whether events go by their event
+    date, as in **Activity** (upcoming ones aren't listed), or by their creation date, so that one from
+    last month that was entered today is new.
   - Leave out any section, and choose the evidence in full, titles only or none, with or without
     images, ruled-out causes and causes with no evidence. Those last choices affect *Progress per
     bone* only: the fishbone and the task lists are always complete, and the report says how many
@@ -379,7 +380,7 @@ causes/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 696 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 698 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

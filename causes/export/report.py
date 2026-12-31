@@ -47,6 +47,7 @@ SECTIONS = (("summary", "Summary"), ("activity", "Recent activity"), ("fishbone"
             ("closed_tasks", "Closed tasks"), ("events", "Events"))
 PERIODS = (("week", "This week"), ("7days", "Last 7 days"), ("month", "This month"),
            ("30days", "Last 30 days"), ("all", "Full history"))
+EVENTS_BY = (("event", "Event Date"), ("created", "Creation Date"))
 
 # What the activity section counts, in order: (one, many).
 _NEWS = {"added": ("cause added", "causes added"), "deleted": ("bone deleted", "bones deleted"),
@@ -73,6 +74,7 @@ class ReportOptions:
     date_text: str = ""  # override for tests; defaults to today
     sections: frozenset[str] = frozenset(key for key, _ in SECTIONS)
     period: str = "week"  # a key of `PERIODS`, for the activity section
+    events_by: str = "event"  # a key of `EVENTS_BY`, for the activity section
     evidence: str = "full"  # a key of `EVIDENCE`
     by_date: bool = False  # evidence order: by date, or as arranged by hand
     images: bool = True  # evidence images; the diagrams always show
@@ -290,37 +292,39 @@ class _Builder:
         return _dot(level.color, level.name) if level else "—"
 
     def _activity(self, s: Section) -> None:
-        """What's new. Events count from when they were recorded, not from when they happened."""
-        from causes.models.bone_tree_model import local_time
-
+        """What's new."""
         today = self.doc.today()
         start = period_start(self.opts.period, today, QLocale().firstDayOfWeek().value)
         first = start.isoformat() if start else ""
         news = sorted(self._news(first), key=lambda r: r[0])[::-1]
-        rows = [(local_time(at), *rest) for at, *rest in news if local_time(at) >= first]
+        rows = [row for _at, *row in news if row[0] >= first]
         name = dict(PERIODS)[self.opts.period]
         if start is None:
             s.title = "Activity"
             covers = name
         else:
             covers = f"{name}: {date_text(start)} to {date_text(today)}"
+        by_event_date = self.opts.events_by == "event"
+        if self.doc.events:
+            covers += f". Events are listed by {'event' if by_event_date else 'creation'} date."
         out = [f'<p class="muted">{covers}</p>\n']
         if rows:
             kinds = [r[1] for r in rows]
-            counts = [_count(kinds.count(kind), *nouns) for kind, nouns in _NEWS.items()
+            names = {**_NEWS, "event": ("event",)} if by_event_date else _NEWS
+            counts = [_count(kinds.count(kind), *nouns) for kind, nouns in names.items()
                       if kind in kinds]
             out.append(f"<p>{', '.join(counts)}.</p>\n")
             out.append(_table([("When", "18%"), ("Type", "12%"), ("Bone", "28%"),
                                ("What", "42%")],
-                              [("", [when, _NEWS_TYPES[kind], where, what])
+                              [("", [html.escape(when), _NEWS_TYPES[kind], where, what])
                                for when, kind, where, what in rows]))
         else:
             out.append("<p>Nothing new.</p>\n")
         s.body = "".join(out)
 
-    def _news(self, first: str) -> list[tuple[str, str, str, str]]:
-        """(time in UTC, key of `_NEWS`, bone, what), the last two as HTML, oldest first within
-        each kind of thing. Entries new since `first` (a local date) aren't also updated."""
+    def _news(self, first: str) -> list[tuple[str, str, str, str, str]]:
+        """(time in UTC, time as shown, key of `_NEWS`, bone, what), the last two as HTML.
+        Entries new since `first` (a local date) aren't also updated."""
         from causes.models.bone_tree_model import local_time
 
         doc = self.doc
@@ -329,24 +333,29 @@ class _Builder:
         words = activity.Wording({"level": doc.levels, "status": doc.statuses,
                                   "task_state": doc.task_states}, log.deleted_choices())
         entries = {e.id: e for found in self.evidence.values() for e in found}
-        out = [(e.created_at, "evidence", self._bone_link(e.bone_id), self._entry_title(e))
-               for e in entries.values()]
+        out = [(e.created_at, local_time(e.created_at), "evidence", self._bone_link(e.bone_id),
+                self._entry_title(e)) for e in entries.values()]
         updated = {}  # the last time counts
         for c in log.changes():
             for kind in c.kinds:
                 if kind == activity.EVIDENCE:
                     e = entries.get(c.entity_id)
                     if e and local_time(e.created_at) < first:
-                        updated[e.id] = (c.at, "updated", self._bone_link(e.bone_id),
+                        updated[e.id] = (c.at, local_time(c.at), "updated",
+                                         self._bone_link(e.bone_id),
                                          f"Updated: {self._entry_title(e)}")
                 else:
-                    out.append((c.at, *self._change(c, kind, log, words)))
+                    out.append((c.at, local_time(c.at), *self._change(c, kind, log, words)))
         zone = doc.project.event_time_zone
         for e in doc.events.values():
-            what = self._to(f"event-{e.id}", html.escape(e.title))
-            out.append((e.created_at, "event", "",
-                        f"{html.escape(doc.event_category(e.id).name)}: {what} "
-                        f"({html.escape(named_event_time(e.happened_at, zone))})"))
+            when = named_event_time(e.happened_at, zone)
+            what = (f"{html.escape(doc.event_category(e.id).name)}: "
+                    + self._to(f"event-{e.id}", html.escape(e.title)))
+            if self.opts.events_by != "event":
+                out.append((e.created_at, local_time(e.created_at), "event", "",
+                            f"{what} ({html.escape(when)})"))
+            elif not doc.is_event_upcoming(e.id):  # what is still to come isn't recent
+                out.append((e.happened_at, when, "event", "", what))
         return [*out, *updated.values()]
 
     def _change(self, c: activity.Change, kind: str, log: activity.ChangeLog,

@@ -31,7 +31,8 @@ Rules:
   Numbers never change, and the report says how many causes were left out.
 - These options are about *Progress per bone*. The diagram and the task lists are always complete.
 - The screen's filter, selection, zoom, collapsed bones and theme have no effect.
-- Activity goes by when things were recorded, events included. Creating a category isn't listed, as
+- Activity goes by when things were recorded. Events go by event date (the default, as in the Activity
+  window, without upcoming ones) or creation date, chosen under *Other Options*. Creating a category isn't listed, as
   most come from a template.
 - Links between causes, tasks and events work in the HTML when their target is in the report;
   otherwise, and in the PDF, they are plain text.

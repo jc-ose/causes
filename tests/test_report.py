@@ -161,8 +161,8 @@ def _age(doc, day: str) -> None:
                                   (f"{day}T17:00:00.000Z",))
 
 
-def activity_rows(doc, measure, period="all") -> list[str]:
-    body = bodies(doc, measure, period=period)["activity"]
+def activity_rows(doc, measure, period="all", **opts) -> list[str]:
+    body = bodies(doc, measure, period=period, **opts)["activity"]
     rows = re.findall(r"<tr>(.*?)</tr>", body.partition("<tbody>")[2], re.DOTALL)
     return [" | ".join(re.sub(r"<[^>]+>", "", cell) for cell in
                        re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)[1:]) for row in rows]
@@ -194,10 +194,44 @@ def test_activity_has_evidence_and_events_when_recorded(active, measure):
     doc.add_log_entry(c, "First **line**\nmore")
     doc.move_log_entry(entry, 1)  # not news
     doc.add_event("Pump tripped", "2026-03-01T12:00:00Z")  # long ago, but only recorded now
-    event, *rows = sorted(activity_rows(doc, measure, "week"))  # made in the same instant
+    event, *rows = sorted(  # made in the same instant
+        activity_rows(doc, measure, "week", events_by="created"))
     assert event.startswith("Event |  | Other: Pump tripped (2026-03-01")
     assert rows == ["Evidence | 1.1 c | First line", "Evidence | 1.1 c | Updated: Old entry"]
     assert activity_rows(doc, measure).count("Evidence | 1.1 c | Old entry") == 1
+
+
+def test_events_by_event_date_or_creation_date(active, measure):
+    doc, _ = active
+    doc.set_event_time_zone("UTC")
+    doc.add_event("Late entry", "2026-10-14T12:00:00Z")  # old, but entered now
+    planned = doc.add_event("Vendor visit", "2026-12-29T14:00:00Z")
+    doc.repo.conn.execute("UPDATE event SET created_at = '2026-11-02T12:00:00.000Z' "
+                          "WHERE id = ?", (planned,))  # entered long before it happened
+    doc.add_event("Next audit", "2999-01-01T12:00:00Z")  # hasn't happened
+    doc._reload_all()
+
+    def events(period, by):
+        return [r for r in activity_rows(doc, measure, period, events_by=by) if "Event |" in r]
+
+    assert events("week", "event") == ["Event |  | Other: Vendor visit"]
+    assert [r.split(" (")[0] for r in events("all", "event")] == [
+        "Event |  | Other: Vendor visit", "Event |  | Other: Late entry"]
+    assert sorted(events("week", "created")) == [
+        "Event |  | Other: Late entry (2026-10-14 12:00 UTC)",
+        "Event |  | Other: Next audit (2999-01-01 12:00 UTC)"]
+    text = bodies(doc, measure, period="week", events_by="event")["activity"]
+    assert "2026-12-29 14:00 UTC" in text and "1 event" in text
+    assert "Events are listed by event date." in text
+    text = bodies(doc, measure, period="week", events_by="created")["activity"]
+    assert "2 events recorded" in text and "Events are listed by creation date." in text
+
+
+def test_an_event_near_midnight_uses_the_projects_clock(active, measure):
+    doc, _ = active
+    doc.set_event_time_zone("Pacific/Auckland")  # 13 hours ahead: already 1 December there
+    doc.add_event("Trip", "2026-11-30T12:00:00Z")
+    assert activity_rows(doc, measure, "month", events_by="event") == ["Event |  | Other: Trip"]
 
 
 def test_undone_and_deleted_things_in_activity(active, measure):
@@ -487,6 +521,8 @@ def test_window_writes_both_and_remembers(sample, measure, tmp_settings, tmp_pat
     dlg.evidence.setCurrentIndex(dlg.evidence.findData("titles"))
     assert dlg.options().period == "week"
     dlg.period.setCurrentIndex(dlg.period.findData("month"))
+    assert dlg.options().events_by == "event"
+    dlg.events_by.setCurrentIndex(dlg.events_by.findText("Creation Date"))
     dlg.ruled_out.setChecked(False)
     dlg.title_edit.setText("For review")
     assert dlg.export(str(tmp_path / "Report v1.2.html"))
@@ -498,7 +534,7 @@ def test_window_writes_both_and_remembers(sample, measure, tmp_settings, tmp_pat
     opts = again.options()
     assert again.chosen_formats() == ["html", "pdf"] and "closed_tasks" not in opts.sections
     assert opts.evidence == "titles" and not opts.ruled_out and opts.images
-    assert opts.period == "month"
+    assert opts.period == "month" and opts.events_by == "created"
     assert opts.title == sample.project.name
 
 
@@ -507,9 +543,11 @@ def test_the_period_goes_with_its_section(sample, measure, qtbot):
     qtbot.addWidget(dlg)
     assert [dlg.period.itemText(i) for i in range(dlg.period.count())] == [
         "This week", "Last 7 days", "This month", "Last 30 days", "Full history"]
-    assert dlg.period.isEnabled()
+    assert [dlg.events_by.itemText(i) for i in range(dlg.events_by.count())] == [
+        "Event Date", "Creation Date"]
+    assert dlg.period.isEnabled() and dlg.other.isEnabled()
     dlg.sections["activity"].setChecked(False)
-    assert not dlg.period.isEnabled()
+    assert not dlg.period.isEnabled() and not dlg.other.isEnabled()
 
 
 def test_window_needs_a_format_and_a_section(sample, measure, qtbot):
