@@ -115,6 +115,69 @@ def pick_zone(parent: QWidget | None) -> str | None:
     return dlg.chosen() if dlg.exec() == QDialog.DialogCode.Accepted else None
 
 
+# The project's event settings, for the boxes on the timeline and in Definitions.
+
+def fill_gaps(box: QComboBox, hours: int) -> None:
+    box.clear()
+    for choice, label in GAPS.items():
+        box.addItem(label, choice)
+    if hours not in GAPS:
+        box.addItem(f"{hours} hours", hours)
+    box.setCurrentIndex(box.findData(hours))
+
+
+def fill_widths(box: QComboBox, width: int) -> None:
+    box.clear()
+    for choice, label in WIDTHS.items():
+        box.addItem(label, choice)
+    if width not in WIDTHS:
+        box.addItem(f"{width} px", width)
+    box.addItem("Custom…", CUSTOM)
+    box.setCurrentIndex(box.findData(width))
+
+
+def fill_zones(box: QComboBox, zone: str) -> None:
+    box.clear()
+    box.addItem("This computer", "")
+    box.addItem("UTC", "UTC")
+    if zone not in ("", "UTC"):
+        box.addItem(zone_label(zone), zone)
+    box.addItem("Other…", OTHER_ZONE)
+    box.setCurrentIndex(box.findData(zone))
+
+
+def choose_gap(doc: ProjectDocument, box: QComboBox) -> None:
+    hours = box.currentData()
+    if hours != doc.project.event_gap_hours:
+        doc.set_project_fields(event_gap_hours=hours)
+
+
+def choose_width(doc: ProjectDocument, box: QComboBox, parent: QWidget) -> None:
+    width, now = box.currentData(), doc.project.event_max_width
+    if width == CUSTOM:
+        width, ok = QInputDialog.getInt(parent, "Max width", "Width of the timeline, in pixels:",
+                                        now or 1000, 400, 10_000, 50)
+        if not ok:
+            width = now
+    if width == now:
+        fill_widths(box, now)  # "Custom…" isn't a choice that stays
+    else:
+        doc.set_project_fields(event_max_width=width)
+
+
+def choose_zone(doc: ProjectDocument, box: QComboBox, parent: QWidget) -> None:
+    zone, now = box.currentData(), doc.project.event_time_zone
+    if zone == OTHER_ZONE:
+        zone = pick_zone(parent)
+    keep = None
+    if zone is not None and zone != now:
+        keep = ask_keep_times(doc, zone, parent)
+    if keep is None:
+        fill_zones(box, now)  # show the one that's still set
+    else:
+        doc.set_event_time_zone(zone, keep)
+
+
 def ask_keep_times(doc: ProjectDocument, zone: str, parent: QWidget | None) -> bool | None:
     """Whether the events keep the times shown when the zone changes. None if cancelled."""
     moved = doc.times_kept_in(zone)
@@ -615,7 +678,7 @@ class EventsPanel(QWidget):
         box = no_wheel(QComboBox())
         box.setToolTip("The time zone that event times are typed and shown in. Saved with the "
                        "project.")
-        box.activated.connect(lambda _index: self._zone_chosen(box.currentData()))
+        box.activated.connect(lambda _index: choose_zone(self.doc, box, self))
         row.addWidget(box)
         return box
 
@@ -634,14 +697,15 @@ class EventsPanel(QWidget):
         self.gap_box = no_wheel(QComboBox())
         self.gap_box.setToolTip("Stretches without events that are longer than this are "
                                 "drawn as a break. Saved with the project.")
-        self.gap_box.activated.connect(self._gap_chosen)
+        self.gap_box.activated.connect(lambda _index: choose_gap(self.doc, self.gap_box))
         row.addWidget(self.gap_box)
         row.addSpacing(8)
         row.addWidget(QLabel("Max width"))
         self.width_box = no_wheel(QComboBox())
         self.width_box.setToolTip("How wide the timeline may be when everything is shown, and "
                                   "its width in exports. Saved with the project.")
-        self.width_box.activated.connect(self._width_chosen)
+        self.width_box.activated.connect(
+            lambda _index: choose_width(self.doc, self.width_box, self))
         row.addWidget(self.width_box)
         row.addSpacing(8)
         self.zone_box = self._add_zone_box(row, "Time zone")
@@ -756,63 +820,15 @@ class EventsPanel(QWidget):
         self.select_event(event_id)
         self.edit_current()
 
-    def _gap_chosen(self, _index: int) -> None:
-        hours = self.gap_box.currentData()
-        if hours != self.doc.project.event_gap_hours:
-            self.doc.set_project_fields(event_gap_hours=hours)
-
-    def _width_chosen(self, _index: int) -> None:
-        width, now = self.width_box.currentData(), self.doc.project.event_max_width
-        if width == CUSTOM:
-            width, ok = QInputDialog.getInt(self, "Max width", "Width of the timeline, in pixels:",
-                                            now or 1000, 400, 10_000, 50)
-            if not ok:
-                width = now
-        if width == now:
-            self._display_changed()  # "Custom…" isn't a choice that stays
-        else:
-            self.doc.set_project_fields(event_max_width=width)
-
-    def _zone_chosen(self, zone: str) -> None:
-        now = self.doc.project.event_time_zone
-        if zone == OTHER_ZONE:
-            zone = pick_zone(self)
-        keep = None
-        if zone is not None and zone != now:
-            keep = ask_keep_times(self.doc, zone, self)
-        if keep is None:
-            self._display_changed()  # show the one that's still set
-        else:
-            self.doc.set_event_time_zone(zone, keep)
-
     def _display_changed(self) -> None:
-        hours = self.doc.project.event_gap_hours
-        self.gap_box.clear()
-        for choice, label in GAPS.items():
-            self.gap_box.addItem(label, choice)
-        if hours not in GAPS:
-            self.gap_box.addItem(f"{hours} hours", hours)
-        self.gap_box.setCurrentIndex(self.gap_box.findData(hours))
+        fill_gaps(self.gap_box, self.doc.project.event_gap_hours)
         width = self.doc.project.event_max_width
-        self.width_box.clear()
-        for choice, label in WIDTHS.items():
-            self.width_box.addItem(label, choice)
-        if width not in WIDTHS:
-            self.width_box.addItem(f"{width} px", width)
-        self.width_box.addItem("Custom…", CUSTOM)
-        self.width_box.setCurrentIndex(self.width_box.findData(width))
+        fill_widths(self.width_box, width)
         if width != self._width:  # zoomed in, a new width wouldn't show
             self._width = width
             self.timeline.auto_fit = True
-        zone = self.doc.project.event_time_zone
         for box in (self.zone_box, self.empty_zone_box):
-            box.clear()
-            box.addItem("This computer", "")
-            box.addItem("UTC", "UTC")
-            if zone not in ("", "UTC"):
-                box.addItem(zone_label(zone), zone)
-            box.addItem("Other…", OTHER_ZONE)
-            box.setCurrentIndex(box.findData(zone))
+            fill_zones(box, self.doc.project.event_time_zone)
         self.now_check.setChecked(self.doc.project.show_now)
         self._draw_timeline()
 

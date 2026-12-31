@@ -1,6 +1,6 @@
 # App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.26)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.27)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -22,7 +22,8 @@
 > §10.1 schema v7);
 > v0.24 records the event time zone and now line (FR-6.2, FR-10.2, FR-10.10, FR-10.14, FR-11.4, §10.1 schema v8);
 > v0.25 records the full report (FR-8.8, §1.2, §10.1, Q11);
-> v0.26 records the choice of date for events in its recent activity (FR-8.8).
+> v0.26 records the choice of date for events in its recent activity (FR-8.8);
+> v0.27 records the Project tab in Definitions (UI-9).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -332,6 +333,11 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   | Ctrl+Z / Ctrl+Y | Undo / redo |
 - **UI-7** Filter and search: by text, level and status. Filtered-out bones are dimmed in the diagram. *(Done in milestone 7. Find by title (Ctrl+F) jumps; Filter (Ctrl+Shift+F) filters by text, level and status. OR within a list, AND across lists; levels as rolled up; matches' ancestors stay visible in grey; non-matches are hidden in the grid and faded on the diagram; exports ignore the filter. Applying a filter clears the selection; faded bones can't be selected; clicking empty diagram space deselects while filtering.)*
 - **UI-8** Settings dialog for theme, default style preset, level templates and the current user's display name. *(Done; also the default category template and task roll-up to parent causes.)*
+- **UI-9 Project tab.** The first tab of Definitions holds what's stored for the project as a whole: title,
+  problem statement, diagram settings (style, level roll-up, status dots, legend and its position) and event
+  settings (time zone, gap breaks, max width, now line), with the date it was created. The same settings stay on the
+  toolbars and the timeline, and the two always agree. The title can't be blank, renaming can be undone, and the
+  project file keeps its own name.
 
 ## 6. Non-Functional Requirements
 

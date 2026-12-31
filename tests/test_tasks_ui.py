@@ -112,7 +112,7 @@ def test_task_states_tab_add_and_edit(qtbot, doc, monkeypatch):
     dlg = ChoicesDialog(doc)
     qtbot.addWidget(dlg)
     tab = dlg.task_states_tab
-    assert dlg.tabs.tabText(2) == "Task states" and tab.list.count() == 4
+    assert dlg.tabs.tabText(3) == "Task states" and tab.list.count() == 4
     tab.list.setCurrentRow(1)
     tab.symbol_edit.setText("▶")
     tab.symbol_edit.editingFinished.emit()

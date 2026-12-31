@@ -1,4 +1,5 @@
-"""Definitions: levels, statuses, task states and event categories (FR-3.1 – 3.6, FR-3a.1 – 3a.3).
+"""Definitions: the project (UI-9), levels, statuses, task states and event categories
+(FR-3.1 – 3.6, FR-3a.1 – 3a.3).
 
 Every change applies immediately through the document (so it's undoable and
 written through), and the diagram and legend update live behind the dialog.
@@ -37,6 +38,7 @@ from causes.domain import StatusRole
 from causes.task_icons import ICONS, NEW_STATE_ICON
 from causes.views.bone_tree_view import swatch
 from causes.views.details_panel import DESCRIPTION_IDLE_MS, _FocusOutPlainTextEdit
+from causes.views.project_tab import ProjectTab
 from causes.views.wheel_guard import no_wheel
 
 LEVEL_TEMPLATE_KEY = "templates/levels"
@@ -397,6 +399,8 @@ class ChoicesDialog(QDialog):
         self.resize(720, 460)
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
+        self.project_tab = ProjectTab(doc)
+        self.tabs.addTab(self.project_tab, "Project")
         self.levels_tab = _ChoiceTab(doc, "level")
         self.status_tab = _ChoiceTab(doc, "status")
         self.tabs.addTab(self.levels_tab, "Levels")
@@ -414,6 +418,8 @@ class ChoicesDialog(QDialog):
         self.template_btn.clicked.connect(self.save_template)
         self.template_btn.setEnabled(settings is not None)
         bottom.addWidget(self.template_btn)
+        self.tabs.currentChanged.connect(self._tab_changed)
+        self._tab_changed()
         bottom.addStretch(1)
         note = QLabel("Changes apply immediately and can be undone (Ctrl+Z).")
         theme.mark(note, muted=True)
@@ -431,6 +437,9 @@ class ChoicesDialog(QDialog):
         for button in self.findChildren(QPushButton):
             button.setAutoDefault(False)
 
+    def _tab_changed(self, *_args) -> None:
+        self.template_btn.setVisible(self.tabs.currentWidget() is not self.project_tab)
+
     def save_template(self) -> None:
         if self.settings is None:
             return
@@ -439,6 +448,7 @@ class ChoicesDialog(QDialog):
         self.template_btn.setText("Saved ✓  — new projects will start with these levels")
 
     def done(self, result: int) -> None:
+        self.project_tab.flush()
         self.levels_tab.flush()
         super().done(result)
 
