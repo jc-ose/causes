@@ -29,7 +29,7 @@ from causes import theme
 from causes.document import ProjectDocument
 from causes.export.diagram import PAGE_SIZES, default_options
 from causes.export.naming import dated_filename
-from causes.export.report import EVIDENCE, SECTIONS, ReportOptions, build_report
+from causes.export.report import EVIDENCE, PERIODS, SECTIONS, ReportOptions, build_report
 from causes.export.report_html import write_report_html
 from causes.export.report_pdf import write_report_pdf
 from causes.layout import MeasureFn
@@ -85,8 +85,19 @@ class ReportDialog(QDialog):
         column = QVBoxLayout(content)
         self.sections = {key: self._check(title, f"section_{key}", True)
                          for key, title in SECTIONS}
-        for box in self.sections.values():
-            column.addWidget(box)
+        self.period = no_wheel(QComboBox())
+        self.period.setToolTip("How far back the activity goes")
+        for key, label in PERIODS:
+            self.period.addItem(label, key)
+        self.period.setCurrentIndex(max(0, self.period.findData(
+            str(self._get("period", "week")))))
+        for key, box in self.sections.items():
+            row = QHBoxLayout()
+            row.addWidget(box)
+            if key == "activity":
+                row.addWidget(self.period)
+            row.addStretch(1)
+            column.addLayout(row)
 
         self.detail = QGroupBox("Progress per bone")
         detail_form = QFormLayout(self.detail)
@@ -145,6 +156,7 @@ class ReportDialog(QDialog):
             return
         for box in self.findChildren(QCheckBox):
             self.settings.setValue(f"report/{box.property('key')}", box.isChecked())
+        self.settings.setValue("report/period", self.period.currentData())
         self.settings.setValue("report/evidence", self.evidence.currentData())
         self.settings.setValue("report/page", self.page.currentText())
 
@@ -160,12 +172,14 @@ class ReportDialog(QDialog):
             author=self.author if self.show_author.isChecked() else "",
             show_date=self.show_date.isChecked(),
             sections=frozenset(k for k, box in self.sections.items() if box.isChecked()),
+            period=self.period.currentData(),
             evidence=self.evidence.currentData(), by_date=order != "manual",
             images=self.images.isChecked(), ruled_out=self.ruled_out.isChecked(),
             without_evidence=self.without_evidence.isChecked())
 
     def _update(self, *_args) -> None:
         self.detail.setEnabled(self.sections["progress"].isChecked())
+        self.period.setEnabled(self.sections["activity"].isChecked())
         self.images.setEnabled(self.evidence.currentData() == "full")
         for w in (self.page_label, self.page):
             w.setEnabled(self.formats["pdf"].isChecked())

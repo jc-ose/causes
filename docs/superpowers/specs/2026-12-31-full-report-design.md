@@ -12,13 +12,15 @@ created or edited what, and whether a level is rolled up or pinned.
 |---|---|
 | Front | Title, problem statement, date, author, contents (always there) |
 | Summary | Counts, the causes at the most severe level so far, progress per category |
+| Recent activity | What's new in a chosen period: a count, then a list, newest first (added on request) |
 | Fishbone | The current diagram, fully expanded, with its legend; a page of its own in the PDF |
 | Progress per bone | In number order: level, status, description, linked tasks, evidence log |
 | Open tasks | State, title, notes, linked bones, assignee, due date; critical and overdue marked |
 | Closed tasks | The same |
 | Events | The timeline picture, then a table with full descriptions |
 
-Options, remembered per computer: each section on or off; author and date; evidence in full,
+Options, remembered per computer: each section on or off; the period of the activity (this week, last 7
+days, this month, last 30 days, full history); author and date; evidence in full,
 titles only or none; images; ruled-out causes; causes with no evidence; PDF page size. The title starts as
 the project name and isn't remembered.
 
@@ -29,6 +31,8 @@ Rules:
   Numbers never change, and the report says how many causes were left out.
 - These options are about *Progress per bone*. The diagram and the task lists are always complete.
 - The screen's filter, selection, zoom, collapsed bones and theme have no effect.
+- Activity goes by when things were recorded, events included. Creating a category isn't listed, as
+  most come from a template.
 - Links between causes, tasks and events work in the HTML when their target is in the report;
   otherwise, and in the PDF, they are plain text.
 

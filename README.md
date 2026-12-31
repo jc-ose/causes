@@ -269,10 +269,14 @@ has the rest. Suggested names start with today's date, e.g. `2026-12-22_Pump fai
 - **Copy diagram image** (Ctrl+Shift+C) copies a 2× image with the last-used title options,
   ready to paste into email, Word or PowerPoint.
 - **Full report…** (in the menu beside **Export**) writes the whole investigation for reviewers and
-  management: a summary, the fishbone, progress per bone with the evidence log, open and closed
+  management: a summary, recent activity, the fishbone, progress per bone with the evidence log, open and closed
   tasks, and the events with their timeline.
   - *HTML* is one file with everything in it, and links between causes, tasks and events. *PDF* has
     numbered pages, with the diagrams on pages of their own. Choose either or both.
+  - *Recent activity* lists what's new, newest first: causes added, evidence written or updated, level,
+    status and task changes, and events. Choose this week, the last 7 days, this month, the last 30
+    days or the full history. Events count from when they were recorded, unlike in **Activity**, so
+    one from last month that was entered today is new.
   - Leave out any section, and choose the evidence in full, titles only or none, with or without
     images, ruled-out causes and causes with no evidence. Those last choices affect *Progress per
     bone* only: the fishbone and the task lists are always complete, and the report says how many
@@ -319,7 +323,7 @@ causes/
   domain/              # dataclasses + pure rules: numbering, level roll-up, status summaries,
                        #   tasks.py (open/overdue, toggle/cycle, task counts and roll-up)
   bulk_add.py          # typed or pasted lists -> causes, tasks, events; no Qt
-  activity.py          # history rows -> changes still in effect; no Qt
+  activity.py          # history rows -> changes still in effect, and their wording; no Qt
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
                        #   004_task_icons.sql (v4), 005_events.sql (v5),
@@ -375,7 +379,7 @@ causes/
   app.py               # main window: panes, toolbars, selection sync, context menus
   demo.py              # milestone 1 layout demo
   samples.py           # sample investigations
-tests/                 # 683 tests: layout geometry, storage + migrations, undo fuzzing,
+tests/                 # 696 tests: layout geometry, storage + migrations, undo fuzzing,
                        #   Qt model checks, keyboard editing, drag-and-drop, details panel,
                        #   levels & statuses editor, legend, exports, markdown, evidence,
                        #   theme contrast and live switching, exports, filter, settings,

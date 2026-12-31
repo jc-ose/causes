@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from causes.app import MainWindow, create_sample_project
 from causes.document import ProjectDocument
-from causes.export.report import SECTIONS, ReportOptions, build_report
+from causes.export.report import SECTIONS, ReportOptions, build_report, period_start
 from causes.export.report_html import report_html, write_report_html
 from causes.export.report_pdf import write_report_pdf
 from causes.views.diagram_view import qt_measure
@@ -138,6 +138,126 @@ def test_no_ids_users_or_pins_for_readers(sample, measure):
     words = re.sub(r"<[^>]+>", " ", "".join(bodies(sample, measure).values()))
     assert "(auto)" not in words and "pinned" not in words
     assert sample.repo.users()[sample.repo.user_id].display_name not in words
+
+
+# ----- recent activity -------------------------------------------------------- #
+
+
+@pytest.fixture
+def active(doc_with_cause):
+    """Thursday 31 December 2026. Everything so far was in January, but for what a test adds."""
+    doc, c = doc_with_cause
+    doc.today = lambda: date(2026, 12, 31)
+    _age(doc, "2026-01-10")
+    return doc, c
+
+
+def _age(doc, day: str) -> None:
+    """Move everything the test has recorded so far to `day`."""
+    for table, columns in (("history", ["at"]), ("log_entry", ["created_at", "updated_at"]),
+                           ("event", ["created_at", "updated_at"])):
+        for column in columns:
+            doc.repo.conn.execute(f"UPDATE {table} SET {column} = ? WHERE {column} > '2026-12-30'",
+                                  (f"{day}T17:00:00.000Z",))
+
+
+def activity_rows(doc, measure, period="all") -> list[str]:
+    body = bodies(doc, measure, period=period)["activity"]
+    rows = re.findall(r"<tr>(.*?)</tr>", body.partition("<tbody>")[2], re.DOTALL)
+    return [" | ".join(re.sub(r"<[^>]+>", "", cell) for cell in
+                       re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)[1:]) for row in rows]
+
+
+def test_activity_lists_what_changed_newest_first(active, measure):
+    doc, c = active
+    level = next(lv.id for lv in doc.ordered_levels() if lv.name == "Root Cause")
+    status = next(st.id for st in doc.ordered_statuses() if st.name == "Complete")
+    doc.set_level(c, level)
+    doc.set_status(c, status)
+    task = doc.add_task("Call vendor", [c])
+    doc.toggle_task(task)
+    rows = activity_rows(doc, measure)
+    assert rows == [
+        "Task | 1.1 c | Call vendor: To do → Done", "Task | 1.1 c | Call vendor: created",
+        "Status | 1.1 c | Not Started → Complete",
+        "Level | 1.1 c | Potential Contributor → Root Cause", "Cause | 1.1 c | Added"]
+    text = bodies(doc, measure, period="all")["activity"]
+    assert "1 cause added, 1 level change, 1 status change, 2 task changes" in text
+    assert "(#" not in text and f"#{task} " not in text  # no record ids
+
+
+def test_activity_has_evidence_and_events_when_recorded(active, measure):
+    doc, c = active
+    entry = doc.add_log_entry(c, "Old words", "Old entry")
+    _age(doc, "2026-01-11")
+    doc.update_log_entry(entry, body_md="New words")
+    doc.add_log_entry(c, "First **line**\nmore")
+    doc.move_log_entry(entry, 1)  # not news
+    doc.add_event("Pump tripped", "2026-03-01T12:00:00Z")  # long ago, but only recorded now
+    event, *rows = sorted(activity_rows(doc, measure, "week"))  # made in the same instant
+    assert event.startswith("Event |  | Other: Pump tripped (2026-03-01")
+    assert rows == ["Evidence | 1.1 c | First line", "Evidence | 1.1 c | Updated: Old entry"]
+    assert activity_rows(doc, measure).count("Evidence | 1.1 c | Old entry") == 1
+
+
+def test_undone_and_deleted_things_in_activity(active, measure):
+    doc, c = active
+    doc.add_bone(doc.tree.roots()[0], "Mistake")
+    doc.undo_stack.undo()
+    assert not any("Mistake" in r for r in activity_rows(doc, measure))
+    gone = doc.add_bone(doc.tree.roots()[0], "Dropped")
+    doc.delete_bone(gone)
+    assert activity_rows(doc, measure)[:2] == ["Cause | Dropped (deleted) | Deleted",
+                                               "Cause | Dropped (deleted) | Added"]
+
+
+def test_activity_says_nothing_of_pins(active, measure):
+    doc, c = active
+    doc.add_bone(c, "sub")
+    doc.set_level(c, next(lv.id for lv in doc.ordered_levels() if lv.name == "Root Cause"))
+    doc.set_pinned(c, False)
+    assert activity_rows(doc, measure)[:2] == ["Level | 1.1 c | Now follows its sub-causes",
+                                               "Level | 1.1 c | Set to Root Cause"]
+
+
+@pytest.mark.parametrize("period, start", [
+    ("week", date(2026, 12, 28)), ("7days", date(2026, 12, 25)), ("month", date(2026, 12, 1)),
+    ("30days", date(2026, 12, 2)), ("all", None)])
+def test_when_each_period_starts(period, start):
+    assert period_start(period, date(2026, 12, 31), first_weekday=1) == start
+
+
+def test_the_week_starts_when_the_computer_says():
+    assert period_start("week", date(2026, 12, 31), first_weekday=7) == date(2026, 12, 27)
+    assert period_start("week", date(2026, 12, 27), first_weekday=7) == date(2026, 12, 27)
+    assert period_start("week", date(2026, 12, 27), first_weekday=1) == date(2026, 12, 21)
+
+
+def test_only_the_period_is_listed(active, measure):
+    doc, c = active
+    for day, title in (("2026-11-30", "November"), ("2026-12-01", "Early"),
+                       ("2026-12-26", "Recent"), ("2026-12-30", "Latest")):
+        entry = doc.add_log_entry(c, "x", title)
+        doc.repo.conn.execute("UPDATE log_entry SET created_at = ?, updated_at = ? WHERE id = ?",
+                              (f"{day}T17:00:00.000Z", f"{day}T17:00:00.000Z", entry))
+
+    def titles(period):
+        return [r.split(" | ")[2] for r in activity_rows(doc, measure, period) if "Evid" in r]
+
+    assert titles("week") == ["Latest"]
+    assert titles("7days") == titles("30days")[:2] == ["Latest", "Recent"]
+    assert titles("month") == ["Latest", "Recent", "Early"]
+    assert titles("all") == ["Latest", "Recent", "Early", "November"]
+
+
+def test_a_quiet_period_says_so(active, measure):
+    doc, _ = active
+    report = build_report(doc, measure, ReportOptions(period="week"))
+    section = next(s for s in report.sections if s.key == "activity")
+    assert section.title == "Recent activity" and "Nothing new" in section.body
+    assert re.search(r"This week: 2\d Dec 2026 to 31 Dec 2026", section.body)
+    report = build_report(doc, measure, ReportOptions(period="all"))
+    assert next(s for s in report.sections if s.key == "activity").title == "Activity"
 
 
 # ----- options ---------------------------------------------------------------- #
@@ -283,7 +403,8 @@ def test_pdf_pages_contents_and_shape(sample, measure, tmp_path):
     pdf.load(str(path))
     sizes = [pdf.pagePointSize(i) for i in range(n)]
     pdf.close()
-    assert sizes[0].width() < sizes[0].height() and sizes[1].width() > sizes[1].height()
+    fishbone = sizes[int(re.search(r"Fishbone (\d+)", pages[0])[1]) - 1]
+    assert sizes[0].width() < sizes[0].height() and fishbone.width() > fishbone.height()
     assert round(sizes[0].width()) == 595
 
 
@@ -364,6 +485,8 @@ def test_window_writes_both_and_remembers(sample, measure, tmp_settings, tmp_pat
     dlg.formats["html"].setChecked(True)
     dlg.sections["closed_tasks"].setChecked(False)
     dlg.evidence.setCurrentIndex(dlg.evidence.findData("titles"))
+    assert dlg.options().period == "week"
+    dlg.period.setCurrentIndex(dlg.period.findData("month"))
     dlg.ruled_out.setChecked(False)
     dlg.title_edit.setText("For review")
     assert dlg.export(str(tmp_path / "Report v1.2.html"))
@@ -375,7 +498,18 @@ def test_window_writes_both_and_remembers(sample, measure, tmp_settings, tmp_pat
     opts = again.options()
     assert again.chosen_formats() == ["html", "pdf"] and "closed_tasks" not in opts.sections
     assert opts.evidence == "titles" and not opts.ruled_out and opts.images
+    assert opts.period == "month"
     assert opts.title == sample.project.name
+
+
+def test_the_period_goes_with_its_section(sample, measure, qtbot):
+    dlg = ReportDialog(sample, measure)
+    qtbot.addWidget(dlg)
+    assert [dlg.period.itemText(i) for i in range(dlg.period.count())] == [
+        "This week", "Last 7 days", "This month", "Last 30 days", "Full history"]
+    assert dlg.period.isEnabled()
+    dlg.sections["activity"].setChecked(False)
+    assert not dlg.period.isEnabled()
 
 
 def test_window_needs_a_format_and_a_section(sample, measure, qtbot):

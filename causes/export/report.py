@@ -14,13 +14,15 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import QLocale
 from PySide6.QtWidgets import QGraphicsScene
 
+from causes import activity
 from causes.domain import LogEntry, StatusRole
-from causes.event_time import event_time, zone_label
+from causes.event_time import event_time, named_event_time, zone_label
 from causes.export.diagram import DiagramExportOptions, build_scene
 from causes.export.events import build_event_scene
 from causes.layout import MeasureFn
@@ -40,8 +42,21 @@ if TYPE_CHECKING:
 
 EVIDENCE = (("full", "In full"), ("titles", "Titles only"), ("none", "None"))
 # Key, title: in report order.
-SECTIONS = (("summary", "Summary"), ("fishbone", "Fishbone"), ("progress", "Progress per bone"),
-            ("open_tasks", "Open tasks"), ("closed_tasks", "Closed tasks"), ("events", "Events"))
+SECTIONS = (("summary", "Summary"), ("activity", "Recent activity"), ("fishbone", "Fishbone"),
+            ("progress", "Progress per bone"), ("open_tasks", "Open tasks"),
+            ("closed_tasks", "Closed tasks"), ("events", "Events"))
+PERIODS = (("week", "This week"), ("7days", "Last 7 days"), ("month", "This month"),
+           ("30days", "Last 30 days"), ("all", "Full history"))
+
+# What the activity section counts, in order: (one, many).
+_NEWS = {"added": ("cause added", "causes added"), "deleted": ("bone deleted", "bones deleted"),
+         "evidence": ("new evidence entry", "new evidence entries"),
+         "updated": ("evidence entry updated", "evidence entries updated"),
+         activity.LEVEL: ("level change",), activity.STATUS: ("status change",),
+         activity.TASK: ("task change",), "event": ("event recorded", "events recorded")}
+_NEWS_TYPES = {"added": "Cause", "deleted": "Cause", "evidence": "Evidence",
+               "updated": "Evidence", activity.LEVEL: "Level", activity.STATUS: "Status",
+               activity.TASK: "Task", "event": "Event"}
 
 _REF = re.compile(rf'<a href="({BONE_SCHEME}|{TASK_SCHEME}|{TASK_TOGGLE_SCHEME}|{EVENT_SCHEME}|'
                   rf'{ATTACHMENT_SCHEME}):([^"]*)"[^>]*>(.*?)</a>', re.DOTALL)
@@ -57,6 +72,7 @@ class ReportOptions:
     show_date: bool = True
     date_text: str = ""  # override for tests; defaults to today
     sections: frozenset[str] = frozenset(key for key, _ in SECTIONS)
+    period: str = "week"  # a key of `PERIODS`, for the activity section
     evidence: str = "full"  # a key of `EVIDENCE`
     by_date: bool = False  # evidence order: by date, or as arranged by hand
     images: bool = True  # evidence images; the diagrams always show
@@ -89,6 +105,17 @@ def build_report(doc: ProjectDocument, measure: MeasureFn, opts: ReportOptions) 
 
 def date_text(day: date) -> str:
     return day.strftime("%d %b %Y").lstrip("0")
+
+
+def period_start(period: str, today: date, first_weekday: int) -> date | None:
+    """The first day of a period that ends today; None for the full history. Weeks start on
+    `first_weekday`: 1 is Monday, 7 is Sunday."""
+    if period == "week":
+        return today - timedelta(days=(today.isoweekday() - first_weekday) % 7)
+    if period == "month":
+        return today.replace(day=1)
+    days = {"7days": 7, "30days": 30}.get(period)
+    return today - timedelta(days=days - 1) if days else None
 
 
 def _dot(color: str, name: str) -> str:
@@ -262,6 +289,96 @@ class _Builder:
         level = self.doc.effective_level(bone_id)
         return _dot(level.color, level.name) if level else "—"
 
+    def _activity(self, s: Section) -> None:
+        """What's new. Events count from when they were recorded, not from when they happened."""
+        from causes.models.bone_tree_model import local_time
+
+        today = self.doc.today()
+        start = period_start(self.opts.period, today, QLocale().firstDayOfWeek().value)
+        first = start.isoformat() if start else ""
+        news = sorted(self._news(first), key=lambda r: r[0])[::-1]
+        rows = [(local_time(at), *rest) for at, *rest in news if local_time(at) >= first]
+        name = dict(PERIODS)[self.opts.period]
+        if start is None:
+            s.title = "Activity"
+            covers = name
+        else:
+            covers = f"{name}: {date_text(start)} to {date_text(today)}"
+        out = [f'<p class="muted">{covers}</p>\n']
+        if rows:
+            kinds = [r[1] for r in rows]
+            counts = [_count(kinds.count(kind), *nouns) for kind, nouns in _NEWS.items()
+                      if kind in kinds]
+            out.append(f"<p>{', '.join(counts)}.</p>\n")
+            out.append(_table([("When", "18%"), ("Type", "12%"), ("Bone", "28%"),
+                               ("What", "42%")],
+                              [("", [when, _NEWS_TYPES[kind], where, what])
+                               for when, kind, where, what in rows]))
+        else:
+            out.append("<p>Nothing new.</p>\n")
+        s.body = "".join(out)
+
+    def _news(self, first: str) -> list[tuple[str, str, str, str]]:
+        """(time in UTC, key of `_NEWS`, bone, what), the last two as HTML, oldest first within
+        each kind of thing. Entries new since `first` (a local date) aren't also updated."""
+        from causes.models.bone_tree_model import local_time
+
+        doc = self.doc
+        log = activity.ChangeLog()
+        log.add(doc.repo.history_since(0, activity.REPORT_ENTITIES))
+        words = activity.Wording({"level": doc.levels, "status": doc.statuses,
+                                  "task_state": doc.task_states}, log.deleted_choices())
+        entries = {e.id: e for found in self.evidence.values() for e in found}
+        out = [(e.created_at, "evidence", self._bone_link(e.bone_id), self._entry_title(e))
+               for e in entries.values()]
+        updated = {}  # the last time counts
+        for c in log.changes():
+            for kind in c.kinds:
+                if kind == activity.EVIDENCE:
+                    e = entries.get(c.entity_id)
+                    if e and local_time(e.created_at) < first:
+                        updated[e.id] = (c.at, "updated", self._bone_link(e.bone_id),
+                                         f"Updated: {self._entry_title(e)}")
+                else:
+                    out.append((c.at, *self._change(c, kind, log, words)))
+        zone = doc.project.event_time_zone
+        for e in doc.events.values():
+            what = self._to(f"event-{e.id}", html.escape(e.title))
+            out.append((e.created_at, "event", "",
+                        f"{html.escape(doc.event_category(e.id).name)}: {what} "
+                        f"({html.escape(named_event_time(e.happened_at, zone))})"))
+        return [*out, *updated.values()]
+
+    def _change(self, c: activity.Change, kind: str, log: activity.ChangeLog,
+                words: activity.Wording) -> tuple[str, str, str]:
+        if c.entity == "bone":
+            where = self._bone_link(c.entity_id) if c.entity_id in self.doc.tree.bones else \
+                f"{html.escape(log.names.get(('bone', c.entity_id), 'Cause'))} (deleted)"
+            if kind == activity.CAUSE:
+                return ("added", where, "Added") if c.action == "create" else (
+                    "deleted", where, "Deleted")
+            if kind == activity.STATUS:
+                return kind, where, html.escape(words.status(c))
+            if "level_pinned" in c.changed and c.action == "update":  # pins mean nothing here
+                level = words.choice("level", c.after.get("level_id"), c)[0]
+                what = f"Set to {level}" if c.after.get("level_id") else "Set by hand"
+                return kind, where, html.escape(what if c.after["level_pinned"] else
+                                                "Now follows its sub-causes")
+            return kind, where, html.escape(words.level(c))
+        if c.entity == "task":
+            task = self.doc.tasks.get(c.entity_id)
+            bones = self.doc.sorted_bones(task.bone_ids) if task else []
+            name = self._to(f"task-{c.entity_id}",
+                            html.escape(log.names.get(("task", c.entity_id), "")))
+            return (kind, "<br>".join(map(self._bone_link, bones)),
+                    f"{name}: {html.escape(words.task(c))}")
+        return kind, "", html.escape(words.deleted_choice(c))
+
+    def _entry_title(self, e: LogEntry) -> str:
+        return html.escape((e.title or "").strip() or summary_line(
+            e.body_md, self._bone_label, task_label=self._task_label,
+            event_label=self._event_label) or "Untitled")
+
     def _fishbone(self, s: Section) -> None:
         s.figure = build_scene(self.doc, self.measure, DiagramExportOptions(
             title_block=False, status=self.doc.project.show_status, expanded=True))
@@ -321,10 +438,7 @@ class _Builder:
 
         when = f'<span class="muted">{local_time(e.created_at)}</span>'
         if self.opts.evidence == "titles":
-            title = (e.title or "").strip() or summary_line(
-                e.body_md, self._bone_label, task_label=self._task_label,
-                event_label=self._event_label) or "Untitled"
-            return f'<p class="task"><b>{html.escape(title)}</b> &nbsp; {when}</p>\n'
+            return f'<p class="task"><b>{self._entry_title(e)}</b> &nbsp; {when}</p>\n'
         title = f"<b>{html.escape(e.title.strip())}</b> &nbsp; " if (e.title or "").strip() else ""
         return (f'<div class="entry"><h6 class="entry-title">{title}{when}</h6>\n'
                 f'{self._markdown(e.body_md)}</div>\n')

@@ -64,6 +64,7 @@ class ActivityDialog(QDialog):
         self.settings = settings
         self.log = activity.ChangeLog()
         self._deleted: dict = {}  # see `ChangeLog.deleted_choices`
+        self._words = activity.Wording({}, {})
         self.setWindowTitle("Activity")
         self.resize(1000, 560)
         layout = QVBoxLayout(self)
@@ -145,6 +146,8 @@ class ActivityDialog(QDialog):
         if {activity.LEVEL, activity.STATUS, activity.TASK} & set(kinds):
             self.log.add(doc.repo.history_since(self.log.last_id, activity.ENTITIES))
             self._deleted = self.log.deleted_choices()
+            self._words = activity.Wording({"level": doc.levels, "status": doc.statuses,
+                                            "task_state": doc.task_states}, self._deleted)
             for c in self.log.changes():
                 out += [self._change_row(c, kind, label) for kind in c.kinds if kind in kinds]
         if "event" in kinds:
@@ -168,12 +171,8 @@ class ActivityDialog(QDialog):
             where = label(c.entity_id) if alive else \
                 f"{self.log.names.get(('bone', c.entity_id), 'Cause')} (deleted)"
             target = ("bone", c.entity_id) if alive else None
-            what = self._level_text(c) if kind == activity.LEVEL else self._arrow(
-                "status", c, "status_id")
-            if c.action == "move":
-                what += (" (became a category)" if c.after.get("status_id") is None
-                         else " (became a cause)")
-            _name, color = self._choice(kind, c.after.get(f"{kind}_id"), c)
+            what = self._words.level(c) if kind == activity.LEVEL else self._words.status(c)
+            _name, color = self._words.choice(kind, c.after.get(f"{kind}_id"), c)
             icon = theme.swatch(color) if color else None
         elif c.entity == "task":
             task = doc.tasks.get(c.entity_id)
@@ -185,54 +184,11 @@ class ActivityDialog(QDialog):
                         row >= c.id for row, _v in self._deleted.get(("task_state", state.id), [])):
                     icon = theme.state_icon(state)
             name = self.log.names.get(("task", c.entity_id), "")
-            what = f"#{c.entity_id} {name}: {self._task_text(c)}"
+            what = f"#{c.entity_id} {name}: {self._words.task(c)}"
         else:
-            noun = {"level": "Level", "status": "Status", "task_state": "Task state"}[c.entity]
-            to, _color = self._choice(c.entity, c.after.get("reassigned_to"), c)
-            what = (f"{noun} “{c.before.get('name', '?')}” deleted; "
-                    f"anything using it moved to “{to}”")
+            what = self._words.deleted_choice(c)
         return Row(c.at, kind, (kind, c.id), local_time(c.at), where, what, c.user_id, target,
                    what, icon)
-
-    def _choice(self, table: str, choice_id: int | None,
-                c: activity.Change) -> tuple[str, str | None]:
-        """Name and color of a level, status or task state mentioned by a change: as it is
-        now, or as it was when deleted."""
-        if choice_id is None:
-            return "none", None
-        for row_id, values in self._deleted.get((table, choice_id), []):
-            if row_id >= c.id:
-                return values["name"], values["color"]
-        current = {"level": self.doc.levels, "status": self.doc.statuses,
-                   "task_state": self.doc.task_states}[table].get(choice_id)
-        return (current.name, current.color) if current else ("?", None)
-
-    def _arrow(self, table: str, c: activity.Change, key: str) -> str:
-        return (f"{self._choice(table, c.before.get(key), c)[0]} → "
-                f"{self._choice(table, c.after.get(key), c)[0]}")
-
-    def _level_text(self, c: activity.Change) -> str:
-        if "level_pinned" in c.changed and c.action == "update":
-            if not c.after["level_pinned"]:
-                return "Unpinned"
-            level = c.after.get("level_id")
-            return f"Pinned at {self._choice('level', level, c)[0]}" if level else "Pinned"
-        return self._arrow("level", c, "level_id")
-
-    def _task_text(self, c: activity.Change) -> str:
-        if c.action in ("create", "delete"):
-            return "created" if c.action == "create" else "deleted"
-        parts, changed = [], c.changed
-        if "state_id" in changed:
-            parts.append(self._arrow("task_state", c, "state_id"))
-        for key, noun in (("assignee", "assignee"), ("due_date", "due")):
-            if key in changed:
-                parts.append(f"{noun} {c.before.get(key) or 'none'} → {c.after[key] or 'none'}")
-        if "critical" in changed:
-            parts.append("marked critical" if c.after["critical"] else "no longer critical")
-        if "title" in changed:
-            parts.append(f"renamed from “{c.before.get('title', '?')}”")
-        return "; ".join(parts)
 
     def refresh(self, *_args) -> None:
         self._timer.stop()

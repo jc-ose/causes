@@ -184,12 +184,16 @@ The app provides two primary interfaces that always stay in sync:
   key and the optional title block. The popped-out Events window has an *Image* menu for the same.
 - **FR-8.8 Full report.** The investigation as one HTML file, a PDF or both, for readers without Causes:
   title, problem statement, date, author and contents; a summary (counts, causes at the most severe level,
-  progress by category); the fishbone, fully expanded, with its legend; progress per bone (level, status,
+  progress by category); recent activity; the fishbone, fully expanded, with its legend; progress per bone (level, status,
   description, linked tasks, evidence log with images); open tasks; closed tasks; and events (timeline and table).
-  - Options, remembered per computer: each section, author, date, evidence (full, titles or none), images,
+  - Options, remembered per computer: each section, the period of the activity, author, date, evidence (full, titles or none), images,
     ruled-out causes, causes with no evidence, and PDF page size. Evidence, images and
     the two choices of causes apply to *Progress per bone* only, which says how many bones were left out.
     A bone stays if anything under it does.
+  - *Recent activity* is a count and a list, newest first, of causes added or deleted, evidence written or
+    updated, level, status and task changes, and events, for this week (from the first weekday set in Windows),
+    the last 7 days, this month, the last 30 days or the full history. Events count from when they were recorded,
+    unlike in Activity (FR-5.6), because the section is about what's new. Undone changes are left out.
   - It leaves out record ids, who created or edited what, and whether a level is rolled up or pinned. It
     ignores the filter, collapse state and theme.
   - The HTML embeds its pictures, runs no scripts and loads nothing. In the PDF, diagrams get pages of their own.
@@ -560,7 +564,8 @@ above in these deliberate ways:
   puts it in a `QGraphicsScene`, so the PNG, SVG, PDF and clipboard code is shared with the fishbone.
 - **Full report (2026-12-31):** `export/report.py` builds sections of simple HTML that `report_html.py` and
   `report_pdf.py` share. The PDF is laid out by `QTextDocument`, which already renders evidence, so there's no
-  new dependency. It has no keep-with-next, so headings that would end a page are moved by hand.
+  new dependency. It has no keep-with-next, so headings that would end a page are moved by hand. Its activity
+  section and the Activity window share the reading and wording of changes (`causes/activity.py`).
 - **Event time zone (2026-12-31, schema v8):** `008_event_zone.sql` adds `project.event_time_zone` (an IANA name,
   empty = this computer's) and `project.show_now`. Events are still stored in UTC; `event_time.py` takes the zone. A
   zone the computer doesn't know is read as UTC, and labeled so.

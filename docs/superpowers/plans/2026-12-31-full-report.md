@@ -17,3 +17,5 @@ Each task: failing tests, implementation, whole suite and `ruff`. Tests are in `
 - [x] **Task 3: PDF** (new `export/report_pdf.py`: `write_report_pdf(report, path, page)`)
 - [x] **Task 4: Window and menu** (new `views/report_dialog.py`; `app.py`)
 - [x] **Task 5: Documents** (`README.md`, `requirements.md` v0.25)
+- [x] **Task 6: Recent activity** (`activity.py`: `Wording`, shared with the Activity window;
+  `export/report.py`: `period_start`, the section; `views/report_dialog.py`: the period)
