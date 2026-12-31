@@ -297,7 +297,8 @@ class ProjectDocument(QObject):
         labels = {"level_rollup": "Change level roll-up", "show_legend": "Toggle legend",
                   "legend_position": "Move legend", "show_status": "Toggle status dots",
                   "style_preset": "Change style", "problem_statement": "Edit problem statement",
-                  "event_gap_hours": "Change timeline gaps"}
+                  "event_gap_hours": "Change timeline gaps",
+                  "event_max_width": "Change timeline width"}
         label = next((labels[k] for k in fields if k in labels), "Edit project")
         return self._run(label, do, undo)
 

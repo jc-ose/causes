@@ -26,7 +26,7 @@ from PySide6.QtGui import (
     QPen,
 )
 from PySide6.QtSvg import QSvgGenerator
-from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QWidget
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsScene, QStyleOptionGraphicsItem, QWidget
 
 from causes.layout import PRESETS, MeasureFn, layout_fishbone
 from causes.views.diagram_view import TEXT_FLAGS, DiagramScene, make_font
@@ -148,6 +148,17 @@ def default_options(doc: ProjectDocument) -> DiagramExportOptions:
                                 author=me.display_name if me else "")
 
 
+def title_block_for(doc: ProjectDocument, opts: DiagramExportOptions,
+                    width: float) -> TitleBlockItem:
+    meta = []
+    if opts.show_date:
+        meta.append(opts.date_text or date.today().strftime("%d %b %Y").lstrip("0"))
+    if opts.author:
+        meta.append(opts.author)
+    return TitleBlockItem(opts.title or doc.project.name, doc.project.problem_statement, meta,
+                          width)
+
+
 def build_scene(doc: ProjectDocument, measure: MeasureFn,
                 opts: DiagramExportOptions) -> DiagramScene:
     """A fresh scene with exactly what the export should contain."""
@@ -160,12 +171,7 @@ def build_scene(doc: ProjectDocument, measure: MeasureFn,
                       p.legend_position)
     content = scene.sceneRect().marginsRemoved(QMarginsF(30, 30, 30, 30))
     if opts.title_block:
-        meta = []
-        if opts.show_date:
-            meta.append(opts.date_text or date.today().strftime("%d %b %Y").lstrip("0"))
-        if opts.author:
-            meta.append(opts.author)
-        block = TitleBlockItem(opts.title or p.name, p.problem_statement, meta, content.width())
+        block = title_block_for(doc, opts, content.width())
         block.setPos(content.left(), content.top() - TITLE_GAP - block.height)
         scene.addItem(block)
         scene.title_block = block  # type: ignore[attr-defined]
@@ -179,7 +185,7 @@ def build_scene(doc: ProjectDocument, measure: MeasureFn,
 # =========================================================================== #
 
 
-def render_into(scene: DiagramScene, painter: QPainter, target: QRectF) -> None:
+def render_into(scene: QGraphicsScene, painter: QPainter, target: QRectF) -> None:
     """Draw the whole scene scaled to fit `target`, centered."""
     painter.setRenderHints(QPainter.RenderHint.Antialiasing
                            | QPainter.RenderHint.TextAntialiasing)
@@ -190,19 +196,19 @@ def render_into(scene: DiagramScene, painter: QPainter, target: QRectF) -> None:
     scene.render(painter, fitted, src, Qt.AspectRatioMode.KeepAspectRatio)
 
 
-def clamp_scale(scene: DiagramScene, scale: float) -> float:
+def clamp_scale(scene: QGraphicsScene, scale: float) -> float:
     """The largest scale ≤ `scale` that keeps the PNG within MAX_PNG_SIDE."""
     size = scene.sceneRect().size()
     return max(0.1, min(scale, MAX_PNG_SIDE / max(size.width(), size.height(), 1.0)))
 
 
-def png_size(scene: DiagramScene, scale: float) -> tuple[int, int]:
+def png_size(scene: QGraphicsScene, scale: float) -> tuple[int, int]:
     s = clamp_scale(scene, scale)
     size = scene.sceneRect().size() * s
     return round(size.width()), round(size.height())
 
 
-def render_image(scene: DiagramScene, scale: float = 2.0) -> QImage:
+def render_image(scene: QGraphicsScene, scale: float = 2.0) -> QImage:
     w, h = png_size(scene, scale)
     image = QImage(w, h, QImage.Format.Format_ARGB32)
     image.fill(QColor("white"))
@@ -218,12 +224,12 @@ def render_image(scene: DiagramScene, scale: float = 2.0) -> QImage:
     return image
 
 
-def export_png(scene: DiagramScene, path: str | Path, scale: float = 2.0) -> None:
+def export_png(scene: QGraphicsScene, path: str | Path, scale: float = 2.0) -> None:
     if not render_image(scene, scale).save(str(path), "PNG"):
         raise OSError(f"Could not write {path}")
 
 
-def export_svg(scene: DiagramScene, path: str | Path, title: str = "Fishbone diagram") -> None:
+def export_svg(scene: QGraphicsScene, path: str | Path, title: str = "Fishbone diagram") -> None:
     src = scene.sceneRect()
     gen = QSvgGenerator()
     gen.setFileName(str(path))
@@ -238,7 +244,7 @@ def export_svg(scene: DiagramScene, path: str | Path, title: str = "Fishbone dia
     painter.end()
 
 
-def resolve_orientation(scene: DiagramScene, orientation: str) -> QPageLayout.Orientation:
+def resolve_orientation(scene: QGraphicsScene, orientation: str) -> QPageLayout.Orientation:
     if orientation == "auto":
         r = scene.sceneRect()
         orientation = "landscape" if r.width() >= r.height() else "portrait"
@@ -246,7 +252,7 @@ def resolve_orientation(scene: DiagramScene, orientation: str) -> QPageLayout.Or
             else QPageLayout.Orientation.Portrait)
 
 
-def export_pdf(scene: DiagramScene, path: str | Path, page: str = "Letter",
+def export_pdf(scene: QGraphicsScene, path: str | Path, page: str = "Letter",
                orientation: str = "auto", margin_mm: float = 10.0,
                title: str = "Fishbone diagram") -> None:
     """Vector PDF, one page, diagram scaled to fit and centered (FR-8.1)."""
@@ -265,7 +271,7 @@ def export_pdf(scene: DiagramScene, path: str | Path, page: str = "Letter",
     painter.end()
 
 
-def export_file(scene: DiagramScene, path: str | Path, *, scale: float = 2.0,
+def export_file(scene: QGraphicsScene, path: str | Path, *, scale: float = 2.0,
                 page: str = "Letter", orientation: str = "auto",
                 title: str = "Fishbone diagram") -> None:
     """Pick the format from the file extension."""

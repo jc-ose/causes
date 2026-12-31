@@ -40,6 +40,7 @@ class Project:
     legend_position: str = "bottom-left"  # "bottom-left" | "bottom-right" | "right"
     show_status: bool = True
     event_gap_hours: int = 168  # event timeline: shorten longer empty stretches; 0 = never
+    event_max_width: int = 0  # event timeline, px; 0 = as wide as the window
     created_at: str = ""
     updated_at: str = ""
 

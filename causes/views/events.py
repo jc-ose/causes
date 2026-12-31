@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -62,6 +63,8 @@ from causes.views.wheel_guard import no_wheel
 UPCOMING_CHECK_MS = 15_000
 GAPS = {0: "Never", 1: "1 hour", 6: "6 hours", 24: "1 day", 72: "3 days", 168: "1 week",
         720: "1 month"}
+WIDTHS = {0: "Fill window", 800: "800 px", 1000: "1000 px", 1200: "1200 px", 1600: "1600 px"}
+CUSTOM = -1
 
 
 def event_label_fn(doc: ProjectDocument) -> EventLabel:
@@ -420,6 +423,8 @@ class EventsPanel(QWidget):
     openEntry = Signal(int, int)  # bone id, entry id
     boneClicked = Signal(int)  # a link to a cause, in the details
     bulkAddRequested = Signal()
+    exportImageRequested = Signal()
+    copyImageRequested = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -427,6 +432,7 @@ class EventsPanel(QWidget):
         self.model: EventTableModel | None = None
         self.proxy: EventFilterProxy | None = None
         self._keep: int | None = None
+        self._width = 0  # the max width last shown
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
@@ -464,6 +470,18 @@ class EventsPanel(QWidget):
         theme.mark(self.summary, muted=True)
         bar.addWidget(self.summary)
         bar.addSeparator()
+        # Only in a window of its own: the main window's Export button does this there.
+        self.image_menu = QMenu(self)
+        self.image_menu.addAction("Export event diagram…\tCtrl+Shift+E",
+                                  self.exportImageRequested.emit)
+        self.image_menu.addAction("Copy event diagram image\tCtrl+Shift+C",
+                                  self.copyImageRequested.emit)
+        self.image_btn = QToolButton()
+        self.image_btn.setText("Image")
+        self.image_btn.setToolTip("Export or copy the event diagram")
+        self.image_btn.setMenu(self.image_menu)
+        self.image_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.image_act = bar.addWidget(self.image_btn)
         self.export_btn = QPushButton("Export CSV…")
         self.export_btn.setToolTip("The events shown, in this order")
         self.export_btn.clicked.connect(self.export_csv)
@@ -539,6 +557,13 @@ class EventsPanel(QWidget):
                                 "drawn as a break. Saved with the project.")
         self.gap_box.activated.connect(self._gap_chosen)
         row.addWidget(self.gap_box)
+        row.addSpacing(8)
+        row.addWidget(QLabel("Max width"))
+        self.width_box = no_wheel(QComboBox())
+        self.width_box.setToolTip("How wide the timeline may be when everything is shown, and "
+                                  "its width in exports. Saved with the project.")
+        self.width_box.activated.connect(self._width_chosen)
+        row.addWidget(self.width_box)
         self.fit_btn = QPushButton("Fit")
         self.fit_btn.setToolTip("Show every event")
         row.addWidget(self.fit_btn)
@@ -584,10 +609,10 @@ class EventsPanel(QWidget):
         self.model.modelReset.connect(self._restore_current)
         self.table.selectionModel().currentRowChanged.connect(self._current_changed)
         doc.eventsChanged.connect(self.refresh)
-        doc.projectChanged.connect(self._gap_changed)
+        doc.projectChanged.connect(self._display_changed)
         for changed in (doc.logChanged, doc.tasksChanged, doc.changed):
             changed.connect(self._show_details)  # names in mentions and links
-        self._gap_changed()
+        self._display_changed()
         self._clock.start()
         self.refresh()
 
@@ -648,7 +673,19 @@ class EventsPanel(QWidget):
         if hours != self.doc.project.event_gap_hours:
             self.doc.set_project_fields(event_gap_hours=hours)
 
-    def _gap_changed(self) -> None:
+    def _width_chosen(self, _index: int) -> None:
+        width, now = self.width_box.currentData(), self.doc.project.event_max_width
+        if width == CUSTOM:
+            width, ok = QInputDialog.getInt(self, "Max width", "Width of the timeline, in pixels:",
+                                            now or 1000, 400, 10_000, 50)
+            if not ok:
+                width = now
+        if width == now:
+            self._display_changed()  # "Custom…" isn't a choice that stays
+        else:
+            self.doc.set_project_fields(event_max_width=width)
+
+    def _display_changed(self) -> None:
         hours = self.doc.project.event_gap_hours
         self.gap_box.clear()
         for choice, label in GAPS.items():
@@ -656,6 +693,17 @@ class EventsPanel(QWidget):
         if hours not in GAPS:
             self.gap_box.addItem(f"{hours} hours", hours)
         self.gap_box.setCurrentIndex(self.gap_box.findData(hours))
+        width = self.doc.project.event_max_width
+        self.width_box.clear()
+        for choice, label in WIDTHS.items():
+            self.width_box.addItem(label, choice)
+        if width not in WIDTHS:
+            self.width_box.addItem(f"{width} px", width)
+        self.width_box.addItem("Custom…", CUSTOM)
+        self.width_box.setCurrentIndex(self.width_box.findData(width))
+        if width != self._width:  # zoomed in, a new width wouldn't show
+            self._width = width
+            self.timeline.auto_fit = True
         if self.view() != "table":
             self.timeline.relayout()
 
@@ -666,6 +714,7 @@ class EventsPanel(QWidget):
         self.pop_btn.setToolTip("Show the events in the main window again" if out else
                                 "Move the events to their own window, to see them beside "
                                 "the causes")
+        self.image_act.setVisible(out)
 
     def refresh(self) -> None:
         doc = self.doc
@@ -816,7 +865,7 @@ class EventsWindow(QMainWindow):
         super().__init__(parent)
         self.setWindowTitle("Events")
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)  # it could hide the bar
-        self.resize(1000, 640)
+        self.resize(1120, 680)
         self.addToolBar(panel.bar)
         self.setCentralWidget(panel)
         panel.bar.show()
@@ -825,6 +874,8 @@ class EventsWindow(QMainWindow):
         for seq, fn in (("Ctrl+Z", undo), ("Ctrl+Y", redo), ("Ctrl+0", panel.timeline.fit),
                         ("Ctrl+F", panel.search.setFocus), ("Escape", self.close),
                         ("Ctrl+Shift+B", panel.bulkAddRequested.emit),
+                        ("Ctrl+Shift+E", panel.exportImageRequested.emit),
+                        ("Ctrl+Shift+C", panel.copyImageRequested.emit),
                         *((f"Ctrl+{n}", lambda v=v: panel.show_view(v))
                           for n, v in enumerate(("timeline", "both", "table"), 1))):
             QShortcut(QKeySequence(seq), self, activated=fn)

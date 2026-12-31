@@ -31,6 +31,8 @@ keep the old name.
   their own checkbox icons, links to any number of bones, `[[task:N]]` references in entries,
   *Convert to task* for existing checkboxes, a Tasks section per bone, a sortable and editable
   Tasks window, and CSV export. Adds schema v3 (older files upgrade with a backup).
+- **Event diagram: done.** Flags show long titles in full, a maximum width saved with the project,
+  and export and copy of the event diagram. Files upgrade to schema v7.
 - **Bulk add: done.** Paste or type a list of causes, tasks or events. No change to the file format.
 - **December 2026 upgrade, phase 7: done.** Activity replaces the evidence timeline: evidence, changes
   and events in one list. Enter closes the task window.
@@ -213,6 +215,10 @@ The timeline and the table share the selection, the search and the category filt
   ←/→ for the previous or next event, Enter to edit, Delete to delete, + and − to zoom.
 - Stretches without events that are longer than **Shorten gaps over** are drawn as a break labeled with
   its length; everything else is true to scale. The setting is saved with the project.
+- **Max width** limits how spread out the timeline is, whatever the size of the window: a preset or a
+  number of your own. It's saved with the project and is also the width of exported pictures
+  (1200 px for *Fill window*). You can still zoom in past it.
+- Long titles wrap, and their flags grow taller.
 - Upcoming events have hollow markers, on a dashed line to the right of *now*.
 
 Categories (names, colors, order and the default) are edited on the **Event categories** tab of
@@ -234,7 +240,7 @@ through the entries that link to them.
 
 ### Theme
 
-**Theme** (top toolbar) is System, Light or Dark, remembered between sessions. System
+**Theme** (in **Settings…**) is System, Light or Dark, remembered between sessions. System
 follows the Windows app mode and changes with it. The diagram canvas and legend stay white
 in both modes, like paper, so they always match the exported image and the level colors keep
 their meaning. All UI colors live in `causes/theme.py`; widgets opt in with properties
@@ -251,6 +257,9 @@ has the rest. Suggested names start with today's date, e.g. `2026-12-22_Pump fai
   problem statement, date, author), legend, status dots and key, and *fully expanded* to
   include collapsed bones. Exports are drawn off-screen, so they never include the selection
   or the current zoom, and are always on white. Choices are remembered.
+- **In Events,** Export… and the copy command give the event diagram: the whole timeline, with the
+  events that match the search and category filter, on white, with a category key. When events are
+  popped out, their window has an **Image** menu for this.
 - **Copy diagram image** (Ctrl+Shift+C) copies a 2× image with the last-used title options,
   ready to paste into email, Word or PowerPoint.
 - **Export outline / Copy outline:** the bones as a tab-indented bulleted list with each
@@ -298,7 +307,7 @@ causes/
   storage/
     schema/            # 001_init.sql (v1), 002_display_settings.sql (v2), 003_tasks.sql (v3),
                        #   004_task_icons.sql (v4), 005_events.sql (v5),
-                       #   006_event_gap.sql (v6)
+                       #   006_event_gap.sql (v6), 007_event_width.sql (v7)
     db.py              # connect, migrate (with backup), integrity checks
     repository.py      # the only code that touches SQL; transactions, stamps, history
   document.py          # ProjectDocument: the single mutation path; undo commands
@@ -322,7 +331,8 @@ causes/
     tasks.py           # task state menu, pickers, task editor, per-bone section, Tasks window
     switch.py          # joined buttons: Causes | Events, and each mode's views
     date_input.py      # typing dates the way date fields show them
-    event_timeline.py  # draws the event timeline: zoom, pan, clicks, keys
+    event_timeline.py  # the event timeline on screen: zoom, pan, clicks, keys
+    event_art.py       # draws the event timeline, on screen and in exports
     events.py          # events panel, editor, picker, pop-out window
   markdown_render.py   # Markdown -> HTML (tables, task lists, Pygments, links); no Qt
   event_time.py        # event times: local <-> UTC

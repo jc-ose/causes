@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 from causes import theme
 from causes.app import MainWindow, create_sample_project
 from causes.markdown_render import DARK_COLORS, LIGHT_COLORS, render
+from causes.views.settings_dialog import SettingsDialog
 
 
 def luminance(color: str) -> float:
@@ -93,8 +94,9 @@ def test_window_switches_theme_live(themed, qtbot, tmp_path):
     bid = next(b for b in win.doc.tree.walk() if win.doc.log_counts.get(b))
     win.select_bone(bid)
 
-    win.theme_box.setCurrentIndex(win.theme_box.findData("dark"))
-    win._theme_chosen()
+    dlg = SettingsDialog(settings, win)
+    dlg.theme.setCurrentIndex(dlg.theme.findData("dark"))
+    dlg.accept()
     assert theme.current().dark
     assert settings.value(theme.SETTINGS_KEY) == "dark"
     from causes.views.markdown_view import MarkdownView

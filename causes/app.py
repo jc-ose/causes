@@ -5,6 +5,7 @@ Run with:  uv run main.py [path/to/project.causes]
 
 from __future__ import annotations
 
+import html
 import sqlite3
 import sys
 from dataclasses import replace
@@ -155,6 +156,8 @@ class MainWindow(QMainWindow):
         self.events_panel.boneClicked.connect(self.show_bone_in_front)
         self.events_panel.bulkAddRequested.connect(
             lambda: self.bulk_add("events", self.events_panel.window()))
+        self.events_panel.exportImageRequested.connect(self.export_event_diagram)
+        self.events_panel.copyImageRequested.connect(self.copy_event_diagram)
         self.events_window: EventsWindow | None = None
         self.mode_stack = QStackedWidget()
         self.mode_stack.addWidget(self.main_split)
@@ -238,6 +241,9 @@ class MainWindow(QMainWindow):
         self.problem_edit = QLineEdit()
         self.problem_edit.setPlaceholderText("The effect being investigated (shown in the head)")
         self.problem_edit.setMinimumWidth(160)
+        self.problem_edit.setMaximumWidth(280)  # the tooltip has all of it
+        self.problem_edit.textChanged.connect(lambda text: self.problem_edit.setToolTip(
+            f"<p>{html.escape(text)}</p>" if text else ""))
         self.problem_edit.editingFinished.connect(self._problem_edited)
         bar.addWidget(self.problem_edit)
         bar.addSeparator()
@@ -255,15 +261,6 @@ class MainWindow(QMainWindow):
         bar.addAction(self.tasks_act)
         bar.addAction(self._act("Settings…", self.edit_settings, "Ctrl+,",
                                 tip="Your name, theme, and defaults for new projects"))
-        bar.addWidget(QLabel(" Theme: "))
-        self.theme_box = no_wheel(QComboBox())
-        for key, label in (("system", "System"), ("light", "Light"), ("dark", "Dark")):
-            self.theme_box.addItem(label, key)
-        self.theme_box.setToolTip("Follow the Windows light/dark setting, or choose one. "
-                                  "The diagram stays white, like the exported image.")
-        self.theme_box.setCurrentIndex(max(0, self.theme_box.findData(self.themes.mode)))
-        self.theme_box.activated.connect(self._theme_chosen)
-        bar.addWidget(self.theme_box)
         self._build_causes_bar()
         # One of these shows at a time. They belong to the window, not to the pages: only
         # there does "»" give access to dropdowns that don't fit.
@@ -400,6 +397,9 @@ class MainWindow(QMainWindow):
         self.causes_bar.setVisible(which == "causes")
         if self.events_window is None:
             self.events_panel.bar.setVisible(which == "events")
+        what = "event diagram" if which == "events" else "diagram"
+        self.export_act.setToolTip(f"Export the {what} as PNG, SVG or PDF (Ctrl+Shift+E)")
+        self.copy_image_act.setText(f"Copy {what} image")
         if which == "events":
             self.events_panel.focus_view()
         else:
@@ -770,33 +770,74 @@ class MainWindow(QMainWindow):
     # ===================================================================== #
 
     def export_diagram(self) -> None:
+        """The diagram of the mode that's showing."""
+        if self.mode() == "events":
+            self.export_event_diagram()
+        elif self.doc:
+            self._run_export(self)
+
+    def export_event_diagram(self) -> None:
+        if ids := self._events_to_export():
+            self._run_export(self.events_panel.window(), ids)
+
+    def _run_export(self, window: QMainWindow, event_ids: list[int] | None = None) -> None:
         from causes.views.export_dialog import ExportDialog
 
-        if not self.doc:
-            return
         self.details._flush()
-        dlg = ExportDialog(self.doc, self.measure, self.settings, str(self.doc.path), self)
+        dlg = ExportDialog(self.doc, self.measure, self.settings, str(self.doc.path), window,
+                           event_ids)
         if dlg.exec() and dlg.last_path:
-            self.statusBar().showMessage(f"Exported to {dlg.last_path}", 6000)
+            window.statusBar().showMessage(f"Exported to {dlg.last_path}", 6000)
         elif dlg.copied:
-            self.statusBar().showMessage("Diagram copied to the clipboard", 4000)
+            window.statusBar().showMessage("Diagram copied to the clipboard", 4000)
+
+    def _events_to_export(self) -> list[int]:
+        """The events shown, as in the table: the filter applies."""
+        if not self.doc:
+            return []
+        ids = self.events_panel.proxy.visible_event_ids()
+        if not ids:
+            self.events_panel.window().statusBar().showMessage("No events to show in a diagram",
+                                                               4000)
+        return ids
 
     def copy_diagram_image(self) -> None:
-        """One-step copy with the dialog's last choices (FR-8.4)."""
-        from causes.export import build_scene, default_options, render_image
+        """One-step copy with the dialog's last choices (FR-8.4), of the mode that's showing."""
+        from causes.export import build_scene
 
-        if not self.doc:
-            return
-        self.details._flush()
+        if self.mode() == "events":
+            self.copy_event_diagram()
+        elif self.doc:
+            self.details._flush()
+            self._copy_scene(build_scene(self.doc, self.measure, self._copy_options()), self)
+
+    def copy_event_diagram(self) -> None:
+        from causes.export import build_event_scene
+
+        if ids := self._events_to_export():
+            self.details._flush()
+            opts = self._copy_options()
+            opts.legend = self._export_choice("event_key")
+            self._copy_scene(build_event_scene(self.doc, ids, opts), self.events_panel.window())
+
+    def _export_choice(self, key: str) -> bool:
+        return str(self.settings.value(f"export/{key}", True)).lower() == "true"
+
+    def _copy_options(self):
+        from causes.export import default_options
+
         opts = default_options(self.doc)
-        get = self.settings.value
-        opts.title_block = str(get("export/title_block", True)).lower() == "true"
-        opts.show_date = str(get("export/show_date", True)).lower() == "true"
-        if str(get("export/show_author", True)).lower() != "true":
+        opts.title_block = self._export_choice("title_block")
+        opts.show_date = self._export_choice("show_date")
+        if not self._export_choice("show_author"):
             opts.author = ""
-        image = render_image(build_scene(self.doc, self.measure, opts), 2.0)
-        QApplication.clipboard().setImage(image)
-        self.statusBar().showMessage("Diagram copied to the clipboard", 4000)
+        return opts
+
+    def _copy_scene(self, scene, window: QMainWindow) -> None:
+        from causes.export import render_image
+
+        QApplication.clipboard().setImage(render_image(scene, 2.0))
+        window.statusBar().showMessage("Diagram copied to the clipboard", 4000)
 
     def _data_path(self, title: str, suffix: str, file_filter: str,
                    label: str = "") -> str | None:
@@ -1309,20 +1350,12 @@ class MainWindow(QMainWindow):
     # Theme (UI-1)
     # ===================================================================== #
 
-    def _theme_chosen(self, _index: int = 0) -> None:
-        mode = self.theme_box.currentData()
-        self.settings.setValue(theme.SETTINGS_KEY, mode)
-        self.themes.set_mode(mode)
-
     def _theme_applied(self) -> None:
         # Stylesheet-driven widgets and Markdown views update themselves; the grid's
         # category tint and muted cells come from the model, so repaint those.
         if self.doc is not None:
             self.doc.model.refresh_derived()
         self.tree.viewport().update()
-        index = self.theme_box.findData(self.themes.mode)
-        if index != self.theme_box.currentIndex():
-            self.theme_box.setCurrentIndex(index)
 
 
 def create_sample_project(path: str | Path, display_name: str | None = None

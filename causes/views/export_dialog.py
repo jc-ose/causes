@@ -3,6 +3,8 @@
 Every choice is remembered between sessions (app settings), except what defaults
 from the project itself: the title starts as the project name, and the legend and
 status checkboxes start from the project's own display settings.
+
+Given `event_ids`, it exports the event diagram with those events instead.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from causes.export import (
     ORIENTATIONS,
     PAGE_SIZES,
     DiagramExportOptions,
+    build_event_scene,
     build_scene,
     default_options,
     export_file,
@@ -57,9 +60,10 @@ PREVIEW_W, PREVIEW_H = 560, 300
 class ExportDialog(QDialog):
     def __init__(self, doc: ProjectDocument, measure: MeasureFn,
                  settings: QSettings | None = None, project_path: str | None = None,
-                 parent=None) -> None:
+                 parent=None, event_ids: list[int] | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Export diagram")
+        self.setWindowTitle("Export diagram" if event_ids is None else "Export event diagram")
+        self.event_ids = event_ids
         self.doc, self.measure, self.settings = doc, measure, settings
         self.project_path = project_path
         self.last_path: str | None = None
@@ -107,6 +111,9 @@ class ExportDialog(QDialog):
         self.legend.setChecked(base.legend)
         self.status = QCheckBox("Status dots and key")
         self.status.setChecked(base.status)
+        if event_ids is not None:
+            self.legend.setText("Category key")
+            self.legend.setChecked(self._get_bool("event_key", True))
         self.expanded = QCheckBox("Fully expanded (include collapsed bones)")
         has_collapsed = any(b.collapsed and doc.tree.kids(b.id)
                             for b in doc.tree.bones.values())
@@ -120,6 +127,8 @@ class ExportDialog(QDialog):
         row.addStretch(1)
         form.addRow(row)
         form.addRow(self.expanded)
+        for w in (self.status, self.expanded):  # about bones
+            w.setVisible(event_ids is None)
 
         # ----- size / page (depends on format) ---------------------------- #
         self.size_stack = QStackedWidget()
@@ -232,7 +241,8 @@ class ExportDialog(QDialog):
         for key, value in (("format", self.format()), ("title_block", self.title_block.isChecked()),
                            ("show_date", self.show_date.isChecked()),
                            ("show_author", self.show_author.isChecked()),
-                           ("expanded", self.expanded.isChecked()),
+                           ("expanded", self.expanded.isChecked()) if self.event_ids is None
+                           else ("event_key", self.legend.isChecked()),
                            ("scale", self.scale.currentData()), ("page", self.page.currentText()),
                            ("orientation", self.orientation.currentData())):
             self.settings.setValue(f"export/{key}", value)
@@ -260,7 +270,9 @@ class ExportDialog(QDialog):
         on = self.title_block.isChecked()
         for w in (self.title_edit, self.show_date, self.show_author):
             w.setEnabled(on)
-        self.scene = build_scene(self.doc, self.measure, self.options())
+        self.scene = (build_scene(self.doc, self.measure, self.options())
+                      if self.event_ids is None else
+                      build_event_scene(self.doc, self.event_ids, self.options()))
         w, h = png_size(self.scene, self.scale.currentData())
         self.png_info.setText(f"{w:,} × {h:,} px")
         if fmt == "pdf":
@@ -299,7 +311,8 @@ class ExportDialog(QDialog):
     def suggested_path(self) -> str:
         folder = self._get("folder", "") or (str(Path(self.project_path).parent)
                                              if self.project_path else "")
-        name = dated_filename(self.doc.project.name, f".{self.format()}")
+        name = dated_filename(self.doc.project.name, f".{self.format()}",
+                              "" if self.event_ids is None else "events")
         return str(Path(folder) / name) if folder else name
 
     def export(self, path: str | None = None) -> bool:

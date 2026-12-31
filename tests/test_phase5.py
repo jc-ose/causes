@@ -28,7 +28,7 @@ from causes.layout.event_timeline import (
 )
 from causes.storage import db
 from causes.views import events as events_view
-from causes.views.event_timeline import ruler_texts
+from causes.views.event_art import ruler_texts
 from tests.test_phase4 import run_in_zone
 
 DATA = Path(__file__).parent / "data"

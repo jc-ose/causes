@@ -115,7 +115,8 @@ def _entry(r: sqlite3.Row) -> LogEntry:
 class Repository:
     BONE_FIELDS = {"title", "description", "level_id", "level_pinned", "status_id", "collapsed"}
     PROJECT_FIELDS = {"name", "problem_statement", "style_preset", "level_rollup",
-                      "show_legend", "legend_position", "show_status", "event_gap_hours"}
+                      "show_legend", "legend_position", "show_status", "event_gap_hours",
+                      "event_max_width"}
     LEGEND_POSITIONS = ("bottom-left", "bottom-right", "right")
     LEVEL_FIELDS = {"name", "color", "definition", "eliminated"}
     STATUS_FIELDS = {"name", "color", "role", "icon"}
@@ -288,6 +289,7 @@ class Repository:
                        legend_position=r["legend_position"],
                        show_status=bool(r["show_status"]),
                        event_gap_hours=r["event_gap_hours"],
+                       event_max_width=r["event_max_width"],
                        created_at=r["created_at"], updated_at=r["updated_at"])
 
     def update_project(self, **fields: Any) -> dict[str, Any]:

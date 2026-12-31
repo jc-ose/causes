@@ -6,8 +6,8 @@ never the size of the text, so the layout is redone at each zoom level.
 
 Labels hang from their marker like flags on a pole: the pole is the label's left edge and
 the text runs to the right. They alternate above and below the line and take the row
-nearest to it that is free. All times are seconds since 1970 (UTC); y is 0 on the line and
-grows downwards.
+nearest to it that is free. A row is as tall as its tallest label. All times are seconds
+since 1970 (UTC); y is 0 on the line and grows downwards.
 """
 
 from __future__ import annotations
@@ -18,8 +18,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 BREAK_WIDTH = 96.0
+MIN_BREAK_WIDTH = 60.0  # when there are too many to fit; still holds "10 days"
 MARGIN = 44.0  # room for a date centered under the first event
-LABEL_HEIGHT = 34.0
+LABEL_HEIGHT = 34.0  # with a title of one line; longer ones make it taller
 LABEL_GAP = 8.0  # between labels, both ways
 FIRST_ROW = 26.0  # from the line to the nearest label; break lengths are written in here
 MAX_SCALE = 2.0  # px per second: two minutes apart is 240 px
@@ -29,11 +30,12 @@ TICK_SPACING = 86.0
 
 @dataclass(frozen=True)
 class EventBox:
-    """An event to place: its time and how wide its label is."""
+    """An event to place: its time and how big its label is."""
 
     id: int
     at: float
     width: float
+    height: float = LABEL_HEIGHT
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class PlacedEvent:
     x: float  # marker, pole and the label's left edge
     top: float
     width: float
+    height: float
     row: int
     above: bool
 
@@ -99,40 +102,60 @@ def _spans(events: Sequence[EventBox], gap: float | None,
     return [(a, b) for a, b in spans]
 
 
+def _room(events: Sequence[EventBox], width: float) -> float:
+    """What the margins, and labels that run past the last marker, leave of `width`."""
+    return width - 2 * MARGIN - max(e.width for e in events)
+
+
+def break_width(events: Sequence[EventBox], gap: float | None, now: float | None,
+                width: float) -> float:
+    """How wide to draw breaks so that everything fits in `width`: narrower if there are many."""
+    n = len(_spans(events, gap, now))
+    if n == 1:
+        return BREAK_WIDTH
+    return min(max((_room(events, width) - 40.0 * n) / (n - 1), MIN_BREAK_WIDTH), BREAK_WIDTH)
+
+
 def scale_limits(events: Sequence[EventBox], gap: float | None, now: float | None,
                  width: float) -> tuple[float, float]:
     """(fit, max): the scale that shows every event in `width`, and the closest zoom.
 
-    With many breaks nothing fits; then the to-scale parts still get a little room.
+    With a great many breaks nothing fits; then the to-scale parts still get a little room.
     """
     spans = _spans(events, gap, now)
     seconds = sum(b - a for a, b in spans)
     if not seconds:
         return MAX_SCALE, MAX_SCALE
-    # Room for labels that run past the last marker.
-    room = width - 2 * MARGIN - max(e.width for e in events) - BREAK_WIDTH * (len(spans) - 1)
-    room = max(room, 40.0 * len(spans))
+    room = _room(events, width) - break_width(events, gap, now, width) * (len(spans) - 1)
+    room = max(room, 10.0 * sum(b > a for a, b in spans))
     highest = min(MAX_SCALE, MAX_WIDTH / seconds)
     return min(room / seconds, highest), highest
 
 
 def layout_events(events: Sequence[EventBox], gap: float | None, scale: float,
-                  now: float | None = None) -> EventTimeline:
+                  now: float | None = None, break_px: float = BREAK_WIDTH) -> EventTimeline:
     """`events` must not be empty. `gap` None: never break."""
     segments, x = [], MARGIN
     for start, end in _spans(events, gap, now):
         segments.append(Segment(start, end, x, x + (end - start) * scale))
-        x = segments[-1].x1 + BREAK_WIDTH
+        x = segments[-1].x1 + break_px
     line = EventTimeline([], segments, None, 0, 0, 0, scale)
     ordered = [(line.x_at(e.at), e) for e in sorted(events, key=lambda e: (e.at, e.id))]
     placed, reach = [], [0.0, 0.0]
     for above in (True, False):
         side = ordered[0 if above else 1::2]
-        for (x, e), row in zip(side, _rows([(x, e.width) for x, e in side]), strict=True):
-            offset = FIRST_ROW + row * (LABEL_HEIGHT + LABEL_GAP)
-            reach[not above] = max(reach[not above], offset + LABEL_HEIGHT)
-            placed.append(PlacedEvent(e.id, x, -offset - LABEL_HEIGHT if above else offset,
-                                      e.width, row, above))
+        rows = _rows([(x, e.width) for x, e in side])
+        heights = [0.0] * (max(rows, default=-1) + 1)
+        for (_x, e), row in zip(side, rows, strict=True):
+            heights[row] = max(heights[row], e.height)
+        offsets = [FIRST_ROW]  # by row: from the line to its nearest edge
+        for height in heights:
+            offsets.append(offsets[-1] + height + LABEL_GAP)
+        for (x, e), row in zip(side, rows, strict=True):
+            offset = offsets[row]
+            reach[not above] = max(reach[not above], offset + e.height)
+            placed.append(PlacedEvent(e.id, x, -offset - e.height if above else offset,
+                                      e.width, e.height, row, above))
     placed.sort(key=lambda p: (p.x, p.id))
     right = max(segments[-1].x1, *(p.x + p.width for p in placed)) + MARGIN
     return EventTimeline(placed, segments, line.x_at(now) if now is not None else None, right,

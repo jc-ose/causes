@@ -1,6 +1,6 @@
 # App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add (v0.22)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram (v0.23)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -17,7 +17,9 @@
 > v0.19 records phase 6 (UI-2, FR-10.4, FR-10.12, §10.1, Q1, Q23);
 > v0.20 records phase 7 (FR-5.6, FR-9.1, §10.1, Q24, Q25);
 > v0.21 records bulk add (§4.11, §1.2, Q12, Q26);
-> v0.22 records the name Causes, before that fishy (FR-7.1, §10.1, Q27).
+> v0.22 records the name Causes, before that fishy (FR-7.1, §10.1, Q27);
+> v0.23 records the event diagram's flags, width and export (FR-8.7, FR-10.8, FR-10.11, FR-10.13, UI-1, UI-2,
+> §10.1 schema v7).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -175,6 +177,9 @@ The app provides two primary interfaces that always stay in sync:
 - **FR-8.4** Copy diagram to clipboard as an image.
 - **FR-8.5** Export bone data to text (as a bulleted list, tabbed by depth) or the full project to JSON (for interchange and backup). Tasks and events also export to CSV (FR-9.9, FR-10.7).
 - **FR-8.6** Suggested names for every export and for *Save a copy* are `YYYY-MM-DD_name.ext`, using the local date (lists: `YYYY-MM-DD_name_tasks.csv`, `…_events.csv`).
+- **FR-8.7** *Export…* and *Copy diagram image* follow the mode. In Events they give the event diagram: the
+  whole timeline whatever the zoom, only the events that match the filter, always light, with a category
+  key and the optional title block. The popped-out Events window has an *Image* menu for the same.
 - *(Done in milestone 6.)* Also: the outline can be copied straight to the clipboard; the JSON includes images as base64 (optional) and computed numbers and rolled-up levels; legend and status-dot defaults come from the project, other export choices are remembered app-wide.
 
 ### 4.9 Tasks
@@ -244,7 +249,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
   shown) or the Export menu (all). The JSON export includes events and their categories.
 - **FR-10.8 Timeline.** Events sit on a horizontal time axis, true to scale between breaks. Each has a
   marker in its category's color and a label with its title, time and category. Labels alternate above
-  and below the line and stagger, so they never overlap. A key lists the categories shown.
+  and below the line and stagger, so they never overlap. Long titles wrap in full, and the label grows
+  taller. A key lists the categories shown.
 - **FR-10.9 Gap breaks.** A stretch with no events longer than a threshold is drawn as a break labeled
   with its length. The threshold is saved per project and undoable: never, 1 hour, 6 hours, 1 day,
   3 days, 1 week (default) or 1 month (30 days).
@@ -253,10 +259,14 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 - **FR-10.11** The wheel zooms time around the pointer without changing the text size, dragging pans, and
   Fit shows everything. Date ticks adapt to the zoom, from years to minutes. Click selects,
   double-click edits, and the arrow keys, Enter and Delete work too. The timeline follows the
-  theme and has no image export.
+  theme; exports are always light (FR-8.7).
 - **FR-10.12 Details.** Beside the table, a read-only panel shows the selected event's title, time,
   category, rendered description, stamps, and the entries that mention it. Choosing one goes to it in
   Causes. *Edit…* opens the event. An event opened from a link in an entry offers *Show in Events*.
+- **FR-10.13 Max width.** How wide the fitted timeline may be: *Fill window* (default), 800, 1000, 1200 or
+  1600 px, or a number from 400 to 10,000. A narrower timeline is centered, and zooming in still works. Saved
+  per project and undoable, and the width of exports too (1200 px for *Fill window*). Breaks get narrower
+  to fit; with a great many of them the timeline can still be wider.
 
 ### 4.11 Bulk add
 
@@ -278,8 +288,8 @@ Design: `docs/superpowers/specs/2026-11-19-tasks-design.md`.
 
 ## 5. User Interface
 
-- **UI-1** A clean, modern look from simple theming: light and dark themes, one accent color, rounded surfaces, generous spacing, clear typography. Material Design is a source of inspiration, not a standard to follow. *(Done: System / Light / Dark, following the Windows setting live by default. The diagram canvas and legend stay white in both modes, like paper, to match exports.)*
-- **UI-2** Layout: two **modes**, *Causes* and *Events*, chosen in the top toolbar, each with its own controls. Each is a resizable **split view** with the picture (diagram or timeline) on top or left, and the table with its details on the bottom or right. One click, or Ctrl+1/2/3, shows the picture, both, or the table. Each mode's view, splitter positions and orientation are remembered. Controls for the whole project stay in the top toolbar in both modes. Events can also be popped out to their own window. Undo and redo say in the status bar what they changed.
+- **UI-1** A clean, modern look from simple theming: light and dark themes, one accent color, rounded surfaces, generous spacing, clear typography. Material Design is a source of inspiration, not a standard to follow. *(Done: System / Light / Dark, following the Windows setting live by default, chosen in Settings. The diagram canvas and legend stay white in both modes, like paper, to match exports.)*
+- **UI-2** Layout: two **modes**, *Causes* and *Events*, chosen in the top toolbar, each with its own controls. Each is a resizable **split view** with the picture (diagram or timeline) on top or left, and the table with its details on the bottom or right. One click, or Ctrl+1/2/3, shows the picture, both, or the table. Each mode's view, splitter positions and orientation are remembered. Controls for the whole project stay in the top toolbar in both modes. The problem statement there is at most 280 px wide, with all of it in the tooltip. Events can also be popped out to their own window. Undo and redo say in the status bar what they changed.
 - **UI-3** The data editor is a tree-grid (columns: Number, Title, Level, Status, # Log entries, Tasks, Updated) beside or above a details panel for the selected bone.
 - **UI-4** Inline editing in the grid: title text, a level dropdown with color swatches, a status dropdown. Dropdowns list choices by name (never by id) and commit as soon as one is picked. The scroll wheel never changes a dropdown or date field. Dates can be typed as they are shown.
 - **UI-5** The two panes share a single selection model and are always in sync.
@@ -527,6 +537,9 @@ above in these deliberate ways:
   Python; `views/event_timeline.py` paints it directly instead of using a `QGraphicsScene`, because
   every zoom step lays the axis out again. *Now* counts as a point in time, so a wait before the
   next event can show as two breaks.
+- **Event diagram (2026-12-31, schema v7):** `007_event_width.sql` adds `project.event_max_width` (0 = fill
+  the window). `views/event_art.py` draws the timeline for the screen and for exports; `export/events.py`
+  puts it in a `QGraphicsScene`, so the PNG, SVG, PDF and clipboard code is shared with the fishbone.
 - **Modes (2026-12 phase 6):** the main window's center is a `QStackedWidget` of a causes page and
   `EventsPanel`, which moves whole into `EventsWindow` when popped out. Shortcuts shared by both modes
   belong to the main window, because Qt ignores those of a hidden toolbar.
