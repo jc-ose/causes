@@ -29,7 +29,14 @@ from causes import theme
 from causes.document import ProjectDocument
 from causes.export.diagram import PAGE_SIZES, default_options
 from causes.export.naming import dated_filename
-from causes.export.report import EVIDENCE, PERIODS, SECTIONS, ReportOptions, build_report
+from causes.export.report import (
+    EVENTS_BY,
+    EVIDENCE,
+    PERIODS,
+    SECTIONS,
+    ReportOptions,
+    build_report,
+)
 from causes.export.report_html import write_report_html
 from causes.export.report_pdf import write_report_pdf
 from causes.layout import MeasureFn
@@ -117,6 +124,17 @@ class ReportDialog(QDialog):
         for box in (self.images, self.ruled_out, self.without_evidence):
             detail_form.addRow("", box)
 
+        self.other = QGroupBox("Other Options")
+        other_form = QFormLayout(self.other)
+        self.events_by = no_wheel(QComboBox())
+        for key, label in EVENTS_BY:
+            self.events_by.addItem(label, key)
+        self.events_by.setCurrentIndex(max(0, self.events_by.findData(
+            str(self._get("events_by", "event")))))
+        self.events_by.setToolTip("Event Date: when it happened, as in the Activity window.\n"
+                                  "Creation Date: when it was entered in Causes.")
+        other_form.addRow("Report events in recent activity by:", self.events_by)
+
         self.hint = theme.mark(QLabel(), muted=True)
         buttons = QDialogButtonBox()
         self.export_btn = QPushButton("Export…")
@@ -133,6 +151,7 @@ class ReportDialog(QDialog):
         layout.addWidget(fmt_box)
         layout.addWidget(front)
         layout.addLayout(body)
+        layout.addWidget(self.other)
         layout.addWidget(self.hint)
         layout.addWidget(buttons)
         for box in (*self.formats.values(), *self.sections.values()):
@@ -157,6 +176,7 @@ class ReportDialog(QDialog):
         for box in self.findChildren(QCheckBox):
             self.settings.setValue(f"report/{box.property('key')}", box.isChecked())
         self.settings.setValue("report/period", self.period.currentData())
+        self.settings.setValue("report/events_by", self.events_by.currentData())
         self.settings.setValue("report/evidence", self.evidence.currentData())
         self.settings.setValue("report/page", self.page.currentText())
 
@@ -172,14 +192,15 @@ class ReportDialog(QDialog):
             author=self.author if self.show_author.isChecked() else "",
             show_date=self.show_date.isChecked(),
             sections=frozenset(k for k, box in self.sections.items() if box.isChecked()),
-            period=self.period.currentData(),
+            period=self.period.currentData(), events_by=self.events_by.currentData(),
             evidence=self.evidence.currentData(), by_date=order != "manual",
             images=self.images.isChecked(), ruled_out=self.ruled_out.isChecked(),
             without_evidence=self.without_evidence.isChecked())
 
     def _update(self, *_args) -> None:
         self.detail.setEnabled(self.sections["progress"].isChecked())
-        self.period.setEnabled(self.sections["activity"].isChecked())
+        for w in (self.period, self.other):
+            w.setEnabled(self.sections["activity"].isChecked())
         self.images.setEnabled(self.evidence.currentData() == "full")
         for w in (self.page_label, self.page):
             w.setEnabled(self.formats["pdf"].isChecked())

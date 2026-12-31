@@ -1,6 +1,6 @@
 # App: Causes
 
-> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.25)** — v0.3 added decisions on Status, log entries, theming and layout;
+> Status: **v1 complete + tasks + 2026-12 phases 1–7 + bulk add + event diagram + full report (v0.26)** — v0.3 added decisions on Status, log entries, theming and layout;
 > v0.4 added level roll-up, categories, user identity, sizing, platform and scope decisions;
 > v0.5 settled category logs, level pinning and parent status (§11.1); v0.6 recorded
 > implementation decisions from milestones 1–2 (§10.1); v0.7 added the agreed keyboard map
@@ -21,7 +21,8 @@
 > v0.23 records the event diagram's flags, width and export (FR-8.7, FR-10.8, FR-10.11, FR-10.13, UI-1, UI-2,
 > §10.1 schema v7);
 > v0.24 records the event time zone and now line (FR-6.2, FR-10.2, FR-10.10, FR-10.14, FR-11.4, §10.1 schema v8);
-> v0.25 records the full report (FR-8.8, §1.2, §10.1, Q11).
+> v0.25 records the full report (FR-8.8, §1.2, §10.1, Q11);
+> v0.26 records the choice of date for events in its recent activity (FR-8.8).
 > Items marked
 > **[Proposed]** are minor suggestions that can be confirmed during implementation.
 
@@ -186,14 +187,14 @@ The app provides two primary interfaces that always stay in sync:
   title, problem statement, date, author and contents; a summary (counts, causes at the most severe level,
   progress by category); recent activity; the fishbone, fully expanded, with its legend; progress per bone (level, status,
   description, linked tasks, evidence log with images); open tasks; closed tasks; and events (timeline and table).
-  - Options, remembered per computer: each section, the period of the activity, author, date, evidence (full, titles or none), images,
+  - Options, remembered per computer: each section, the period of the activity, the date its events go by, author, date, evidence (full, titles or none), images,
     ruled-out causes, causes with no evidence, and PDF page size. Evidence, images and
     the two choices of causes apply to *Progress per bone* only, which says how many bones were left out.
     A bone stays if anything under it does.
   - *Recent activity* is a count and a list, newest first, of causes added or deleted, evidence written or
     updated, level, status and task changes, and events, for this week (from the first weekday set in Windows),
-    the last 7 days, this month, the last 30 days or the full history. Events count from when they were recorded,
-    unlike in Activity (FR-5.6), because the section is about what's new. Undone changes are left out.
+    the last 7 days, this month, the last 30 days or the full history. Events go by *Event Date*
+    (default, as in Activity, FR-5.6; upcoming ones aren't listed) or *Creation Date*, and the report says which. Undone changes are left out.
   - It leaves out record ids, who created or edited what, and whether a level is rolled up or pinned. It
     ignores the filter, collapse state and theme.
   - The HTML embeds its pictures, runs no scripts and loads nothing. In the PDF, diagrams get pages of their own.
